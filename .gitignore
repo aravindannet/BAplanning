@@ -9,3 +9,4 @@ source-pdfs
 *.tsbuildinfo
 .import-review
 problem-data
+.env.prodread.local

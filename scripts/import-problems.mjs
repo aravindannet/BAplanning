@@ -1,5 +1,5 @@
 // Loads scanned practice questions + solutions into MongoDB.
-//   node --env-file=.env scripts/import-problems.mjs <questions.pdf> <level> <chapter> [solutions.pdf] [--book 4B] [--db <name>] [--render-only] [--model <id>]
+//   node --env-file=.env.local scripts/import-problems.mjs <questions.pdf> <level> <chapter> [solutions.pdf] [--book 4B] [--db <name>] [--render-only] [--model <id>]
 // Each PDF page is rendered to an image and read by Claude vision. A page may hold questions,
 // solutions, or both; they are merged by problem number. Writes a review page to
 // ./.import-review/<level>-c<chapter>/index.html so the result can be spot-checked.
@@ -19,7 +19,7 @@ const flag = (name) => {
   return args.splice(i, 2)[1];
 };
 const renderOnly = args.includes('--render-only') && args.splice(args.indexOf('--render-only'), 1);
-const dbName = flag('--db') || process.env.MONGODB_DB || 'beast_academy';
+const dbName = flag('--db') || process.env.MONGODB_DB || 'beastacademy';
 const MODEL = flag('--model') || 'claude-sonnet-5-5';
 const BOOK = flag('--book') || undefined;
 const [src, level, chapter, solutions] = args;
@@ -87,7 +87,7 @@ const pages = (await Promise.all(files.map(renderPages))).flat();
 console.log(`${files.length} file(s), ${pages.length} page(s) rendered`);
 pages.forEach((p, i) => fs.writeFileSync(path.join(outDir, `page-${i + 1}.png`), p.canvas.toBuffer('image/png')));
 if (renderOnly) process.exit(0);
-if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY missing (run with --env-file=.env)');
+if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY missing (run with --env-file=.env.local)');
 
 const byN = new Map(); // n -> {q, s, qImgs, sImgs, book, page}
 const images = [];

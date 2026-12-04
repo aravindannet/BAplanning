@@ -12,6 +12,6 @@ emails a parent.
 
   Problem numbers the official sequence skips are added as "Extra practice" boxes (see `scripts/gaps.mjs`).
 - **Tests:** `npm test` (parser and gap logic).
-- **Local dev:** copy `.env.example` to `.env`, then `netlify dev`.
+- **Local dev:** copy `.env.example` to `.env.local` (DEV database), then `netlify dev`.
 - **Env vars:** `MONGODB_URI`, `MONGODB_DB`, `APP_PIN` (optional family PIN), `RESEND_API_KEY` / `NOTIFY_TO` /
   `NOTIFY_FROM` (optional completion email; without them completions are only logged).

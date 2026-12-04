@@ -11,7 +11,7 @@ A kid-friendly practice app for Beast Academy (Levels 4 and 5), used on an iPad 
 - **Live:** https://ba.aurafinapp.com, protected by a family PIN.
 - **Repo:** `aravindannet/BAplanning` on GitHub.
 - **Hosting:** Netlify site `baplanning-uu1i`, site id `2f3a049a-6ea8-49f9-ae8c-0aac33a4ef89`. **Every push to `main` deploys automatically.**
-- **Stack:** Vite + React 19 + TypeScript. Netlify Functions (v2) form the API. MongoDB Atlas (free tier, shared with other apps) is the database. Claude Haiku 5.5 writes hints.
+- **Stack:** Vite + React 19 + TypeScript. Netlify Functions (v2) form the API. MongoDB Atlas (free tier, own DEV and PROD projects) is the database. Claude Haiku 5.5 writes hints.
 
 What the kid sees:
 
@@ -77,17 +77,22 @@ scripts/                       tests (*.test.mjs) and tools
   puzzle-solver.mjs            brute-force solver: proves each puzzle has one answer and computes it
 problem-data/   (git-ignored) transcribed chapters + image loaders: ba4-c<N>.mjs, c<N>-*.mjs, load-c<N>-images.mjs
 .import-review/ (git-ignored) rendered scan pages, e.g. 4-c7-book/page-12.png
-.env            (git-ignored) MONGODB_URI, MONGODB_DB, APP_PIN, CHAPTER_PASSCODE, ANTHROPIC_API_KEY, UNLOCK_ALL
+.env.local      (git-ignored) DEV: MONGODB_URI, MONGODB_DB, APP_PIN, CHAPTER_PASSCODE, ANTHROPIC_API_KEY, UNLOCK_ALL
+.env.prodread.local (git-ignored) production: read-only string and, when needed, an 8 hour firecall secret
 ```
 
-**Never commit book content.** `problem-data/`, `.import-review/`, `source-pdfs/`, and `.env` are git-ignored on purpose. Only code goes to GitHub.
+**Never commit book content.** `problem-data/`, `.import-review/`, `source-pdfs/`, and the `.env*.local` files are git-ignored on purpose. Never put a real value in `.env.example`. Only code goes to GitHub.
 
 ## 3. Databases
 
-One Atlas cluster, two databases:
+Separate Atlas projects and clusters for each environment, both with one database, `beastacademy`
+(moved from Aurafin's cluster on 2026-12-04). The connection string says which one you are on.
 
-- `beast_academy`: production (the live site)
-- `beast_academy_dev`: local testing (`MONGODB_DB` in `.env`)
+- PROD: project `beastacademy-prod`; the live site logs in as `beastacademy-prod-app`
+- DEV: project `beastacademy-dev`; local work uses `.env.local`
+
+Writing production by hand needs firecall, backups use `beastacademy-prod-backup`: see
+`docs/DATABASE_ACCESS.md` and `docs/DB_STANDARDS.md` in the FinancialPlanner repository.
 
 | Collection | `_id` | What it holds |
 |---|---|---|
@@ -197,7 +202,7 @@ The cap is 3 hints per problem per day.
 - **"Multiply" is allowed** in `timestable`, `blobs` and `pyramid` puzzles (`MULTIPLY_PUZZLES`), where multiplying is the whole puzzle. Other operation words are still blocked there, and "multiply" is blocked everywhere else. Before this, times-table hints usually fell back to the generic safe hint.
 - **Persisted hints:** the problem GET returns `hints` (from `problem_state.history`) only while the problem is unsolved. These are hints the kid has already seen, so nothing new leaks.
 
-**Cost:** fractions of a cent per hint. The Anthropic key is in Netlify env and `.env`.
+**Cost:** fractions of a cent per hint. The Anthropic key is in Netlify env and `.env.local`.
 
 ## 7. Adding a chapter: the full workflow
 
@@ -222,13 +227,16 @@ The user scans the practice pages, the solution pages, and the "Hints to Selecte
    Copy the rendered pages to `.import-review/4-c<N>-book/` (git-ignored) for the loader.
 6. **Load to dev:**
    ```
-   node --env-file=.env scripts/load-problems.mjs problem-data/ba4-c<N>.mjs 4 <N> --book 4C --db beast_academy_dev
-   node --env-file=.env problem-data/load-c<N>-images.mjs beast_academy_dev
+   node --env-file=.env.local scripts/load-problems.mjs problem-data/ba4-c<N>.mjs 4 <N> --book 4C --db beastacademy
+   node --env-file=.env.local problem-data/load-c<N>-images.mjs beastacademy
    ```
    `load-problems` keeps existing images on reload. A problem with `hideScan: true` (a board that replaces the scanned question picture, e.g. the Ch 5 Division Pyramids) has its question picture cleared.
    - Make the book's puzzles interactive, never "type what you would circle": "circle all…" → `choices` + `multi`; "circle the one…" / "circle one" → `choices`; pyramids, grids → a puzzle board.
 7. **Test** (§8), then let the user try it locally with `UNLOCK_ALL=1`.
-8. **Go live only when the user says so:** load the same two commands with `beast_academy`, then commit and push (auto-deploy). Verify read-only on the live site with the `x-app-pin` header.
+8. **Go live only when the user says so.** Production needs a temporary connection from firecall (run in
+   FinancialPlanner: `node --env-file=../BAplanning/.env.prodread.local scripts/firecall.mjs --project
+   beastacademy-prod --db beastacademy`). With that string set as `MONGODB_URI` in the shell, run the same
+   two commands **without** `--env-file`. Then commit and push (auto-deploy). Verify read-only on the live site with the `x-app-pin` header.
 9. Add the chapter file name to `CHAPTERS` in `scripts/chapter-content.test.mjs`.
 
 ## 8. Testing
@@ -236,7 +244,7 @@ The user scans the practice pages, the solution pages, and the "Hints to Selecte
 - `npm test` (`node --test scripts/*.test.mjs`) covers:
   - answer matching, order rules, hint rules, puzzle engine (against the book's worked examples), and rough-note strokes
   - `chapter-content.test.mjs`, which loads each chapter file and checks that every right answer is accepted, wrong choices and wrong boards are rejected, and every puzzle solution obeys its rules
-- **Local server:** `npx netlify dev --port 8888`, using the dev DB. `UNLOCK_ALL=1` in `.env` opens every problem and Learn page in any order; it is never set on Netlify.
+- **Local server:** `npx netlify dev --port 8888`, using the dev DB. `UNLOCK_ALL=1` in `.env.local` opens every problem and Learn page in any order; it is never set on Netlify.
 - **API end-to-end:** script every problem in book order. Post a wrong answer (expect `correct:false`), then the right one (expect `correct:true`). Run it with `npx esbuild --bundle --platform=node --external:mongodb`, because function files use extension-less imports. Only a few `explain` problems go to the AI.
 - **Browser (iPad):** Playwright WebKit with the `iPad Pro 11` profile, kept in the session scratchpad, not the repo (`npm i playwright@1.49.1`, `npx playwright install webkit`). Tests:
   - tap-solve one problem of each type
@@ -266,7 +274,7 @@ The user scans the practice pages, the solution pages, and the "Hints to Selecte
 - **The problem window must not scroll:** it measures itself and steps `--ps` from 1 down to 0.55. Re-fit is triggered by content changes and by image `onLoad`. New UI inside it should size with `calc(… * var(--ps))`.
 - **Home-screen web apps:** iPad home-screen icons must be PNG (`apple-touch-icon.png`), rendered from `public/icon.svg` with `@napi-rs/canvas`. A home-screen app has separate storage from Safari, so it asks for the PIN once.
 - **The dev server sometimes dies** when the shell resets. Restart it with `(nohup npx netlify dev --port 8888 > /tmp/ba-dev.log 2>&1 &)`.
-- **Netlify secrets can't be read back:** `netlify env:get` prints "No value set" for secret variables (APP_PIN, CHAPTER_PASSCODE, ANTHROPIC_API_KEY), though the live site has them. Without `ANTHROPIC_API_KEY` in `.env`, local hints are the fixed `FALLBACK_HINT` ("…Check the Guide page…"), not AI hints. The user adds secrets to `.env` by hand.
+- **Netlify secrets can't be read back:** `netlify env:get` prints "No value set" for secret variables (APP_PIN, CHAPTER_PASSCODE, ANTHROPIC_API_KEY), though the live site has them. Without `ANTHROPIC_API_KEY` in `.env.local`, local hints are the fixed `FALLBACK_HINT` ("…Check the Guide page…"), not AI hints. The user adds secrets to `.env.local` by hand.
 - **Windows:** the project also runs on a Windows PC (Git Bash). `import()` of a plain `D:\…` path fails, so scripts import `pathToFileURL(…).href`. Don't commit the `package-lock.json` churn from a Windows `npm install` (it drops the `libc` fields).
 
 ## 10. Current status

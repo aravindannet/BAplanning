@@ -68,7 +68,7 @@ export function withMongo(handler: (req: Request) => Promise<Response>): (req: R
 
 export async function getProgressCollection(): Promise<Collection<ProgressDoc>> {
   const client = await getClient();
-  return client.db(process.env.MONGODB_DB || 'beast_academy').collection<ProgressDoc>('progress');
+  return client.db(process.env.MONGODB_DB || 'beastacademy').collection<ProgressDoc>('progress');
 }
 
 export interface ProblemDoc {
@@ -116,7 +116,7 @@ export interface ProblemStateDoc {
 
 export async function getDb(): Promise<Db> {
   const client = await getClient();
-  return client.db(process.env.MONGODB_DB || 'beast_academy');
+  return client.db(process.env.MONGODB_DB || 'beastacademy');
 }
 export const problemsCol = async (): Promise<Collection<ProblemDoc>> => (await getDb()).collection<ProblemDoc>('problems');
 export const problemImagesCol = async (): Promise<Collection<ProblemImageDoc>> => (await getDb()).collection<ProblemImageDoc>('problem_images');
