@@ -34,3 +34,34 @@ databases and the earlier shared database login have been removed, so settings s
 5. `netlify dev`, then check that progress, a problem and its image load.
 
 Do not copy `.env.prodread.local` (production access) to other computers.
+
+## Reading and writing production
+
+Production access lives in `.env.prodread.local` (git-ignored; keep it on the main PC only). Never put its
+values in git, email or chat. Both tools below are in the FinancialPlanner repository: run them from that
+folder, with this repository next to it.
+
+| Setting | Holds |
+|---|---|
+| `MONGODB_URI_PRODREAD` | connection string of a read-only login on the production database |
+| `ATLAS_FIRECALL_CLIENT_ID`, `ATLAS_FIRECALL_CLIENT_SECRET` | normally empty; filled only for a write, with a secret that expires in 8 hours |
+
+**Read** (cannot change anything; an assistant asks the owner first):
+
+```
+node --env-file=../BAplanning/.env.prodread.local scripts/prod-read.mjs count beastacademy.progress
+node --env-file=../BAplanning/.env.prodread.local scripts/prod-read.mjs find beastacademy.problem_state --limit 3
+```
+
+Use `count` and `find`; that script's `list` command covers only Aurafin's database.
+
+**Write** (firecall): backs up first, then gives a temporary login that expires by itself.
+
+```
+node --env-file=../BAplanning/.env.prodread.local scripts/firecall.mjs --project beastacademy-prod --db beastacademy
+```
+
+Afterwards revoke the secret in Atlas and empty the two firecall lines. Full procedure:
+`docs/DATABASE_ACCESS.md` in FinancialPlanner.
+
+**Lasting backups** use the `beastacademy-prod-backup` login, whose password the owner keeps.
