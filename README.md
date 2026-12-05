@@ -12,6 +12,25 @@ emails a parent.
 
   Problem numbers the official sequence skips are added as "Extra practice" boxes (see `scripts/gaps.mjs`).
 - **Tests:** `npm test` (parser and gap logic).
-- **Local dev:** copy `.env.example` to `.env.local` (DEV database), then `netlify dev`.
+- **Local dev:** copy `.env.example` to `.env.local` (DEV database), then `netlify dev`. On a computer that
+  already had this project, first read "Updating another computer" below.
 - **Env vars:** `MONGODB_URI`, `MONGODB_DB`, `APP_PIN` (optional family PIN), `RESEND_API_KEY` / `NOTIFY_TO` /
   `NOTIFY_FROM` (optional completion email; without them completions are only logged).
+
+## Updating another computer (database moved, December 2026)
+
+The database moved to Beast Academy's own Atlas projects and is now called `beastacademy`. The earlier
+databases and the earlier shared database login have been removed, so settings saved before 4 December
+2026 no longer connect.
+
+1. `git pull`, then `npm install`.
+2. Delete old env files here (`.env` and any earlier `.env.local`) so no old connection string is left.
+3. Create `.env.local` from `.env.example`, or copy it privately from a computer that is already set up
+   (never through git, email or chat). It needs:
+   - `MONGODB_URI`: the DEV cluster string (project `beastacademy-dev`), and `MONGODB_DB=beastacademy`
+   - `APP_PIN`, `CHAPTER_PASSCODE`, `ANTHROPIC_API_KEY` (use a key meant for local work)
+   - `UNLOCK_ALL=1` if every problem should be open locally
+4. In Atlas, project `beastacademy-dev` > Network Access: add this computer's current IP address.
+5. `netlify dev`, then check that progress, a problem and its image load.
+
+Do not copy `.env.prodread.local` (production access) to other computers.

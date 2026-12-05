@@ -86,7 +86,9 @@ problem-data/   (git-ignored) transcribed chapters + image loaders: ba4-c<N>.mjs
 ## 3. Databases
 
 Separate Atlas projects and clusters for each environment, both with one database, `beastacademy`
-(moved from Aurafin's cluster on 2026-12-04). The connection string says which one you are on.
+(moved from Aurafin's cluster on 2026-12-04; the old `beast_academy*` databases there and the old shared
+admin login were removed on 2026-12-05). The connection string says which one you are on. A computer set
+up before the move needs new settings: see "Updating another computer" in `README.md`.
 
 - PROD: project `beastacademy-prod`; the live site logs in as `beastacademy-prod-app`
 - DEV: project `beastacademy-dev`; local work uses `.env.local`
