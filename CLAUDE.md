@@ -204,7 +204,8 @@ The cap is 3 hints per problem per day.
 - **"Multiply" is allowed** in `timestable`, `blobs` and `pyramid` puzzles (`MULTIPLY_PUZZLES`), where multiplying is the whole puzzle. Other operation words are still blocked there, and "multiply" is blocked everywhere else. Before this, times-table hints usually fell back to the generic safe hint.
 - **Persisted hints:** the problem GET returns `hints` (from `problem_state.history`) only while the problem is unsolved. These are hints the kid has already seen, so nothing new leaks.
 
-**Cost:** fractions of a cent per hint. The Anthropic key is in Netlify env and `.env.local`.
+**Cost:** fractions of a cent per hint. Keys are separate per environment (one Anthropic Console workspace each): the `beastacademy-prod` key is in
+Netlify, production context only, as a secret; the `beastacademy-dev` key is in `.env.local`.
 
 ## 7. Adding a chapter: the full workflow
 
