@@ -40,6 +40,7 @@ export const saveChapter = (level: number, chapter: number, done: boolean, passc
 export interface ProblemCoverage {
   available: number[];
   solved: number[];
+  tried: number[]; // answered wrong, not solved yet
   learn: number[]; // book pages that have a lesson/example image
   stars: Record<string, number>; // stars earned per solved problem
   learned: string[]; // practice task ids whose Learn was finished
@@ -84,6 +85,10 @@ export const learnImageUrl = (level: number, chapter: number, page: number) => p
 
 export const markLearned = (level: number, chapter: number, taskId: string) =>
   call<{ ok: true }>('/api/problems', { method: 'POST', body: JSON.stringify({ action: 'learned', level, chapter, taskId }) });
+
+/** Parent-only: reset one problem, or every problem of a practice card. Its history of tries is erased. */
+export const resetProblems = (level: number, chapter: number, target: { n: number } | { taskId: string }, passcode: string) =>
+  call<{ reset: number; done: string[] }>('/api/problems', { method: 'POST', body: JSON.stringify({ action: 'reset', level, chapter, ...target, passcode }) });
 
 export interface Review {
   answer: string;

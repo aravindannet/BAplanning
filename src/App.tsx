@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { PinRequired, fetchCoverage, fetchProgress, saveChapter, saveTask, setPin } from './api';
+import { PinRequired, fetchCoverage, fetchProgress, resetProblems, saveChapter, saveTask, setPin } from './api';
 import { LEVELS, PLANS, isBoxDone } from './plans';
 import { LevelPicker } from './components/LevelPicker';
 import { Checklist } from './components/Checklist';
@@ -73,9 +73,12 @@ export default function App() {
   // a Guide / Online practice task waiting for the parent's passcode
   const [parentCheck, setParentCheck] = useState<{ level: number; box: Box; task: Task; done: boolean } | null>(null);
   const [parentBusy, setParentBusy] = useState(false);
+  // a reset (one problem, or a practice card) waiting for the parent's passcode
+  const [resetAsk, setResetAsk] = useState<{ level: number; chapter: number; target: { n: number } | { taskId: string } } | null>(null);
+  const [resetVersion, setResetVersion] = useState(0); // tells an open problem window to load again
 
   // Which problems of the open chapter have their question in the app (and which are solved).
-  const [coverage, setCoverage] = useState<Record<string, { available: Set<number>; solved: Set<number>; learn: Set<number>; learned: Set<string>; stars: Record<string, number>; lock: Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }> }>>({});
+  const [coverage, setCoverage] = useState<Record<string, { available: Set<number>; solved: Set<number>; tried: Set<number>; learn: Set<number>; learned: Set<string>; stars: Record<string, number>; lock: Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }> }>>({});
   const [problem, setProblem] = useState<OpenProblem | null>(restored.problem);
   // keep the current place on this device (see "where the kid was" above)
   useEffect(() => saveWhere(problem), [route, problem]);
@@ -83,7 +86,7 @@ export default function App() {
   const loadCoverage = useCallback(async (level: number, chapter: number) => {
     try {
       const c = await fetchCoverage(level, chapter);
-      setCoverage((prev) => ({ ...prev, [`${level}-${chapter}`]: { available: new Set(c.available), solved: new Set(c.solved), learn: new Set(c.learn ?? []), learned: new Set(c.learned ?? []), stars: c.stars ?? {}, lock: c.lock ?? {} } }));
+      setCoverage((prev) => ({ ...prev, [`${level}-${chapter}`]: { available: new Set(c.available), solved: new Set(c.solved), tried: new Set(c.tried ?? []), learn: new Set(c.learn ?? []), learned: new Set(c.learned ?? []), stars: c.stars ?? {}, lock: c.lock ?? {} } }));
     } catch {
       /* problems are an extra; the checklist works without them */
     }
@@ -91,7 +94,7 @@ export default function App() {
   useEffect(() => {
     if (route.level && loaded && !needPin) void loadCoverage(route.level, route.chapter);
   }, [route.level, route.chapter, loaded, needPin, loadCoverage]);
-  const cov = (covKey && coverage[covKey]) || { available: new Set<number>(), solved: new Set<number>(), learn: new Set<number>(), learned: new Set<string>(), stars: {} as Record<string, number>, lock: {} as Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }> };
+  const cov = (covKey && coverage[covKey]) || { available: new Set<number>(), solved: new Set<number>(), tried: new Set<number>(), learn: new Set<number>(), learned: new Set<string>(), stars: {} as Record<string, number>, lock: {} as Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }> };
   const [learnOpen, setLearnOpen] = useState<{ level: number; chapter: number; pages: number[]; taskId: string } | null>(null);
 
   useEffect(() => {
@@ -99,6 +102,7 @@ export default function App() {
       setRoute(parseHash());
       setLearnOpen(null);
       setProblem(null); // leaving the box (e.g. browser back) closes an open problem
+      setResetAsk(null);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -202,6 +206,35 @@ export default function App() {
     }
   };
 
+  const askReset = (ask: NonNullable<typeof resetAsk>) => {
+    setConfirmError(null);
+    setResetAsk(ask);
+  };
+  const applyReset = async (code: string) => {
+    if (!resetAsk) return;
+    const { level, chapter, target } = resetAsk;
+    setParentBusy(true);
+    try {
+      const res = await resetProblems(level, chapter, target, code);
+      setResetAsk(null);
+      setDone((d) => ({ ...d, [level]: new Set(res.done) }));
+      setResetVersion((v) => v + 1);
+      play('undo');
+      await loadCoverage(level, chapter);
+    } catch (e) {
+      if ((e as Error).message === 'wrong_passcode') {
+        play('wrong');
+        setConfirmError('Wrong passcode. Ask a grown-up!');
+      } else {
+        setResetAsk(null);
+        if (e instanceof PinRequired) setNeedPin(true);
+        else setError((e as Error).message);
+      }
+    } finally {
+      setParentBusy(false);
+    }
+  };
+
   // Whole-chapter action (after the confirmation dialog): every task in the chapter on or off at once.
   const applyChapter = async (levelNo: number, chapterNo: number, on: boolean, passcode: string) => {
     const chapter = PLANS[levelNo].chapters.find((c) => c.number === chapterNo)!;
@@ -268,6 +301,8 @@ export default function App() {
           onNavigate={go}
           available={cov.available}
           solved={cov.solved}
+          tried={cov.tried}
+          onResetTask={(taskId) => askReset({ level: route.level!, chapter: route.chapter, target: { taskId } })}
           learn={cov.learn}
           onOpenLearn={(pages, taskId) => setLearnOpen({ level: route.level!, chapter: route.chapter, pages, taskId })}
           learned={cov.learned}
@@ -343,10 +378,32 @@ export default function App() {
           n={problem.n}
           list={problem.list}
           onSolved={() => void loadCoverage(problem.level, problem.chapter)}
+          onReset={() => askReset({ level: problem.level, chapter: problem.chapter, target: { n: problem.n } })}
+          version={resetVersion}
           onOpen={(n) => setProblem({ ...problem, n })}
           onClose={() => setProblem(null)}
         />
       )}
+      {resetAsk && (() => {
+        const one = 'n' in resetAsk.target ? resetAsk.target.n : null;
+        const what = one !== null ? `problem ${one}` : 'every problem on this Book practice card';
+        return (
+          <ConfirmDialog
+            title={one !== null ? `Reset problem ${one}?` : 'Reset these problems?'}
+            body={`A grown-up enters the passcode to reset ${what}. Stars, hearts, hints and the history of tries are erased for good. Rough notes are kept.`}
+            confirmLabel="↺ Reset"
+            danger
+            passcode
+            busy={parentBusy}
+            error={confirmError}
+            onCancel={() => { setResetAsk(null); setConfirmError(null); }}
+            onConfirm={(code) => {
+              setConfirmError(null);
+              void applyReset(code);
+            }}
+          />
+        );
+      })()}
       {dialog && (
         <CompleteDialog
           box={dialog.box}

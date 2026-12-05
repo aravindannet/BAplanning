@@ -10,7 +10,7 @@ import { isMusicWanted, setMusicWanted } from '../sound';
  * taller than the space it was given, it steps down a density level (smaller icons and type) until
  * everything fits, and re-measures when the window is resized.
  */
-function BoxView({ box, index, total, complete, done, onToggle, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock }: { box: Box; index: number; total: number; complete: boolean; done: Set<string>; onToggle: (id: string) => void; available: Set<number>; solved: Set<number>; onOpenProblem: (n: number, list: { n: number; optional: boolean }[]) => void; learn: Set<number>; onOpenLearn: (pages: number[], taskId: string) => void; learned: Set<string>; stars: Record<string, number>; lock: Props['lock'] }) {
+function BoxView({ box, index, total, complete, done, onToggle, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock, tried, onResetTask }: { tried: Set<number>; onResetTask: (taskId: string) => void; box: Box; index: number; total: number; complete: boolean; done: Set<string>; onToggle: (id: string) => void; available: Set<number>; solved: Set<number>; onOpenProblem: (n: number, list: { n: number; optional: boolean }[]) => void; learn: Set<number>; onOpenLearn: (pages: number[], taskId: string) => void; learned: Set<string>; stars: Record<string, number>; lock: Props['lock'] }) {
   const ref = useRef<HTMLElement>(null);
   const [density, setDensity] = useState(0);
   const [epoch, setEpoch] = useState(0);
@@ -26,7 +26,7 @@ function BoxView({ box, index, total, complete, done, onToggle, available, solve
 
   // When the problem data arrives or changes (coins gain stars, locks open), the box's content changes
   // size, so start the fit again from the roomiest density.
-  const contentKey = `${available.size}/${solved.size}/${learn.size}/${learned.size}/${Object.keys(lock).length}/${Object.values(stars).join(',')}`;
+  const contentKey = `${available.size}/${solved.size}/${tried.size}/${learn.size}/${learned.size}/${Object.keys(lock).length}/${Object.values(stars).join(',')}`;
   const firstKey = useRef(contentKey);
   useEffect(() => {
     if (firstKey.current === contentKey) return;
@@ -57,7 +57,7 @@ function BoxView({ box, index, total, complete, done, onToggle, available, solve
       </div>
       <div className="tasks" style={{ ['--cols' as string]: box.tasks.length }}>
         {box.tasks.map((t, i) => (
-          <TaskRow key={t.id} task={t} index={i} done={done.has(t.id)} onToggle={() => onToggle(t.id)} available={available} solved={solved} onOpenProblem={onOpenProblem} learn={learn} onOpenLearn={onOpenLearn} learned={learned} stars={stars} lock={lock} />
+          <TaskRow key={t.id} task={t} index={i} done={done.has(t.id)} onToggle={() => onToggle(t.id)} available={available} solved={solved} onOpenProblem={onOpenProblem} learn={learn} onOpenLearn={onOpenLearn} learned={learned} stars={stars} lock={lock} tried={tried} onReset={() => onResetTask(t.id)} />
         ))}
       </div>
     </section>
@@ -74,6 +74,8 @@ interface Props {
   onNavigate: (level: number | null, chapter?: number, box?: number) => void;
   available: Set<number>;
   solved: Set<number>;
+  tried: Set<number>;
+  onResetTask: (taskId: string) => void;
   onOpenProblem: (n: number, list: { n: number; optional: boolean }[]) => void;
   learn: Set<number>;
   onOpenLearn: (pages: number[], taskId: string) => void;
@@ -106,7 +108,7 @@ function MusicButton() {
   );
 }
 
-export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAll, onNavigate, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock }: Props) {
+export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAll, onNavigate, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock, tried, onResetTask }: Props) {
   const plan = PLANS[level];
   const chapter = plan.chapters.find((c) => c.number === chapterNo) ?? plan.chapters[0];
   const d = done[level];
@@ -215,7 +217,7 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
             </div>
           </div>
 
-          <BoxView key={box.id} box={box} index={idx} total={chapter.boxes.length} complete={complete} done={d} onToggle={(id) => onToggle(box, id)} available={available} solved={solved} onOpenProblem={onOpenProblem} learn={learn} onOpenLearn={onOpenLearn} learned={learned} stars={stars} lock={lock} />
+          <BoxView key={box.id} box={box} index={idx} total={chapter.boxes.length} complete={complete} done={d} onToggle={(id) => onToggle(box, id)} available={available} solved={solved} onOpenProblem={onOpenProblem} learn={learn} onOpenLearn={onOpenLearn} learned={learned} stars={stars} lock={lock} tried={tried} onResetTask={onResetTask} />
         </div>
 
         <div className="track">

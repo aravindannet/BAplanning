@@ -17,6 +17,8 @@ interface Props {
   n: number;
   list: { n: number; optional: boolean }[]; // problems of this task that have content, in order
   onSolved: () => void;
+  onReset: () => void; // ask a grown-up to reset this problem
+  version: number; // goes up after a reset, to load the problem afresh
   onOpen: (n: number) => void;
   onClose: () => void;
 }
@@ -35,7 +37,7 @@ const asButtons = (choices: string[]) => choices.length <= 6 && choices.every((c
  * One practice problem. Wrong answers keep the kid on the problem; from the second wrong answer
  * a hint (written from the official Beast Academy solution) is shown.
  */
-export function ProblemDialog({ level, chapter, n, list, onSolved, onOpen, onClose }: Props) {
+export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, version, onOpen, onClose }: Props) {
   const [p, setP] = useState<ProblemView | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -143,7 +145,7 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onOpen, onClo
     return () => {
       live = false;
     };
-  }, [level, chapter, n]);
+  }, [level, chapter, n, version]);
 
   // load the official solution + every try once it is asked for (the server only gives it for solved problems)
   useEffect(() => {
@@ -347,6 +349,7 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onOpen, onClo
                 <button className="bn ghost" onClick={() => setShowReview((v) => !v)} aria-expanded={showReview}>
                   {showReview ? 'Hide solution' : '📖 Show solution'}
                 </button>
+                <button type="button" className="link reset-link" onClick={onReset}>↺ Reset (grown-up)</button>
                 {showReview && (
                   <div className="review">
                     {reviewErr && <p className="what">Could not load the solution.</p>}
@@ -491,6 +494,7 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onOpen, onClo
                   </div>
                 )}
                 <button className="bn primary" type="submit" disabled={!allFilled || busy}>{busy ? 'Checking…' : 'Check'}</button>
+                {wrong > 0 && <button type="button" className="link reset-link" onClick={onReset}>↺ Reset (grown-up)</button>}
               </form>
             )}
           </>

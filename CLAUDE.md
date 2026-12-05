@@ -33,6 +33,7 @@ What the kid sees:
   - The pen starts **thick** (the user asked for it); Thin is one tap away.
 - **Text selection:** off for the app and the iPad long-press menu, so a held finger or resting pencil can't select the page. **On inside the problem window** (question, hints, answer, solution can be selected and copied; the user asked for it), but still off on its buttons, boards, number pad and header, and always off in the Rough note. Inputs and textareas are selectable.
 - **Parent passcode:** "Complete whole chapter" / "Undo all" need it, and so does ticking or unticking a **Guide** or **Online practice** task: the kid shows their work and a grown-up enters the passcode (button "👀 Show a grown-up"; the server checks it too, `needsParent()` in `src/types.ts`). Book practice is ticked by the kid once its problems are solved.
+- **Reset (parent passcode):** "↺ Reset (grown-up)" in a problem window (once it is solved or answered wrong) resets that problem; "↺ Reset" beside a Book practice card's Problems heading resets all of that card's problems. `action: 'reset'` on `/api/problems` (server checks the passcode) **deletes** the `problem_state` docs: solved mark, stars, hearts, hints, daily hint count and the whole history of tries (the user asked for the history to be wiped; it can't be recovered). Rough notes and Learn are kept. The card's tick comes off (for a single problem only if a solved required one reopens), and the box's email can be sent again.
 - **Sounds and music** (`src/sound.ts`, Web Audio): every kind of action has its own sound and the same action always the same one: click (buttons), a low "thock" (pad keys and board cells), pop / pop-down (windows), flip (Rough note), correct, wrong (also a wrong passcode), hint, done, undo, box and chapter fanfares. Background music is a playlist of 4 CC0 tracks by Juhani Junkala (`public/music/`, credits in `CREDITS.txt`), soft under the effects. It starts on the first tap (iPad rule), stops when the app is hidden or the tab closes, follows the iPad volume and silent mode. The 🎵 button in the chapter banner turns **only the music** off (remembered per device, `localStorage ba.music`); clicks keep playing.
 - **Home screen:** the app can be added to the iPad home screen with its own icon (`public/icon.svg`).
 
@@ -60,7 +61,7 @@ src/
   sound.ts                      all sounds, the music playlist, music on/off
   styles.css                  all styles (cartoon theme: navy outlines, gold, cream)
 netlify/functions/
-  problems.ts      GET coverage / one problem / review; POST answer check, Learn done
+  problems.ts      GET coverage / one problem / review; POST answer check, Learn done, parent reset
   progress.ts      task / chapter ticks (chapter actions need the parent passcode)
   problem-image.ts question and Learn pictures (solution pictures only once solved)
   scratch.ts       rough-note pages (GET / PUT)

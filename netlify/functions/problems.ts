@@ -1,10 +1,10 @@
 import type { Config } from '@netlify/functions';
-import { withMongo, isMongoConfigured, problemImagesCol, problemsCol, problemStateCol, type HistoryEntry } from './_mongo';
+import { withMongo, getProgressCollection, isMongoConfigured, problemImagesCol, problemsCol, problemStateCol, type HistoryEntry } from './_mongo';
 import { checkAnswer, padKeys } from './_answer';
 import { judgeExplanation, makeHint } from './_hint';
 import { checkPuzzle, describePuzzle, type Cells } from './_puzzle';
 import { getPlan, type PlanChapter } from './_plan';
-import { firstRequiredUnsolved, gateTask, practiceTasks, starsFor, type LockReason } from './_gate';
+import { firstRequiredUnsolved, gateTask, practiceTasks, starsFor, taskForProblem, type LockReason } from './_gate';
 
 const MAX_HINTS_PER_DAY = 3;
 const json = (body: unknown, status = 200) =>
@@ -25,12 +25,14 @@ async function chapterState(level: number, chapter: PlanChapter) {
   const ids = docs.map((d) => d._id);
   const tasks = practiceTasks(chapter);
   // independent queries run together (each Mongo round trip is slow from a laptop)
-  const [solvedDocs, learnDocs, learnedDocs] = await Promise.all([
-    states.find({ _id: { $in: ids }, solved: true }).toArray(),
+  const [stateDocs, learnDocs, learnedDocs] = await Promise.all([
+    states.find({ _id: { $in: ids } }, { projection: { solved: 1, stars: 1, attempts: 1 } }).toArray(),
     (await problemImagesCol()).find({ _id: { $regex: `^${level}-c${chapter.number}-learn-\\d+$` } as never }, { projection: { _id: 1 } }).toArray(),
     states.find({ _id: { $in: tasks.map((t) => `learn-${t.id}`) } }).toArray(),
   ]);
+  const solvedDocs = stateDocs.filter((s) => s.solved);
   const solved = new Set(solvedDocs.map((s) => Number(s._id.split('-').pop())));
+  const tried = stateDocs.filter((s) => !s.solved && s.attempts > 0).map((s) => Number(s._id.split('-').pop())); // wrong answers, not solved yet
   const stars: Record<number, number> = Object.fromEntries(solvedDocs.map((s) => [Number(s._id.split('-').pop()), s.stars ?? 3]));
   const learnPages = new Set(learnDocs.map((d) => Number(String(d._id).split('-').pop())));
   const learnedTasks = new Set(learnedDocs.filter((d) => d.learned).map((d) => d._id.replace('learn-', '')));
@@ -49,10 +51,34 @@ async function chapterState(level: number, chapter: PlanChapter) {
     lock.clear();
     learnLock.clear();
   }
-  return { available, solved, stars, learnPages, learnedTasks, lock, learnLock };
+  return { available, solved, tried, stars, learnPages, learnedTasks, lock, learnLock };
 }
 
 const lockedResponse = (r: LockReason) => json({ error: 'locked', ...r }, 403);
+
+/**
+ * A grown-up resets one problem, or every problem of a practice card. The problem's state is deleted: solved
+ * mark, stars, hearts, hints and the whole history of tries (the user asked for the history to be wiped).
+ * Rough notes are kept. The card's check mark comes off when it is no longer earned.
+ */
+async function resetProblems(level: number, chapter: PlanChapter, target: { n: number } | { taskId: string }) {
+  const task = 'n' in target ? taskForProblem(chapter, target.n) : practiceTasks(chapter).find((t) => t.id === target.taskId);
+  if (!task) return null;
+  const ids = ('n' in target ? [target.n] : task.problems!.map((p) => p.n)).map((n) => pid(level, chapter.number, n));
+  const states = await problemStateCol();
+  const before = await states.find({ _id: { $in: ids } }, { projection: { solved: 1 } }).toArray();
+  await states.deleteMany({ _id: { $in: ids } });
+  // a whole card is unticked; for one problem, only if a solved required problem is now unsolved
+  const required = new Set(task.problems!.filter((p) => !p.optional).map((p) => p.n));
+  const reopened = 'taskId' in target || before.some((s) => s.solved && required.has(Number(s._id.split('-').pop())));
+  const progress = await getProgressCollection();
+  if (reopened) {
+    const boxId = chapter.boxes.find((b) => b.tasks.some((t) => t.id === task.id))!.id;
+    // releasing `notified` means finishing the box again sends the email again (as "Undo all" does)
+    await progress.updateOne({ _id: `L${level}`, done: task.id }, { $pull: { done: task.id, notified: boxId }, $set: { updatedAt: new Date().toISOString() } });
+  }
+  return { reset: before.length, done: (await progress.findOne({ _id: `L${level}` }))?.done ?? [] };
+}
 
 export default withMongo(async (req: Request): Promise<Response> => {
   if (!authorized(req)) return json({ error: 'pin_required' }, 401);
@@ -75,6 +101,7 @@ export default withMongo(async (req: Request): Promise<Response> => {
       return json({
         available: [...cs.available],
         solved: [...cs.solved],
+        tried: cs.tried,
         stars: cs.stars,
         learn: [...cs.learnPages],
         learned: [...cs.learnedTasks],
@@ -121,7 +148,7 @@ export default withMongo(async (req: Request): Promise<Response> => {
   }
 
   if (req.method === 'POST') {
-    let body: { action?: string; level?: unknown; chapter?: unknown; n?: unknown; taskId?: unknown; answers?: Record<string, unknown>; cells?: Record<string, unknown> };
+    let body: { action?: string; passcode?: unknown; level?: unknown; chapter?: unknown; n?: unknown; taskId?: unknown; answers?: Record<string, unknown>; cells?: Record<string, unknown> };
     try {
       body = await req.json();
     } catch {
@@ -131,6 +158,14 @@ export default withMongo(async (req: Request): Promise<Response> => {
     const chapterNo = Number(body.chapter);
     const chapter = getPlan(String(level))?.chapters.find((c) => c.number === chapterNo);
     if (!chapter) return json({ error: 'unknown chapter' }, 400);
+
+    // Parent-only: needs the chapter passcode (when one is configured). Works on locked problems too.
+    if (body.action === 'reset') {
+      const code = process.env.CHAPTER_PASSCODE;
+      if (code && String(body.passcode ?? '') !== code) return json({ error: 'wrong_passcode' }, 403);
+      const out = await resetProblems(level, chapter, body.taskId === undefined ? { n: Number(body.n) } : { taskId: String(body.taskId) });
+      return out ? json(out) : json({ error: 'unknown problem or task' }, 400);
+    }
 
     // Learn finished for a practice task
     if (body.action === 'learned') {

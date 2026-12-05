@@ -14,7 +14,7 @@ function lockWhy(l?: { reason: 'learn' } | { reason: 'previous'; need: number } 
   return `Solve problem ${l.need} first`;
 }
 
-export function TaskRow({ task, index, done, onToggle, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock }: { task: Task; index: number; done: boolean; onToggle: () => void; available?: Set<number>; solved?: Set<number>; onOpenProblem?: (n: number, list: { n: number; optional: boolean }[]) => void; learn?: Set<number>; onOpenLearn?: (pages: number[], taskId: string) => void; learned?: Set<string>; stars?: Record<string, number>; lock?: Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }> }) {
+export function TaskRow({ task, index, done, onToggle, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock, tried, onReset }: { tried?: Set<number>; onReset?: () => void; task: Task; index: number; done: boolean; onToggle: () => void; available?: Set<number>; solved?: Set<number>; onOpenProblem?: (n: number, list: { n: number; optional: boolean }[]) => void; learn?: Set<number>; onOpenLearn?: (pages: number[], taskId: string) => void; learned?: Set<string>; stars?: Record<string, number>; lock?: Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }> }) {
   // A practice task can't be ticked until every required problem that is in the app is solved.
   // Dashed (optional) problems are never required, and problems without a scan can't block.
   const pending = !done && task.type === 'practice' ? (task.problems ?? []).filter((p) => !p.optional && available?.has(p.n) && !solved?.has(p.n)).length : 0;
@@ -25,6 +25,8 @@ export function TaskRow({ task, index, done, onToggle, available, solved, onOpen
   const learnPending = learnPages.length > 0 && !learned?.has(task.id);
   const hasOptional = task.problems?.some((p) => p.optional);
   const parent = needsParent(task.type); // a grown-up checks this one off with the passcode
+  // something to reset: a problem of this card has been solved or answered wrong
+  const used = task.type === 'practice' && Boolean(task.problems?.some((p) => solved?.has(p.n) || tried?.has(p.n)));
   return (
     <div className={`task ${task.type}${done ? ' done' : ''}`}>
       <div className="task-banner">
@@ -59,7 +61,9 @@ export function TaskRow({ task, index, done, onToggle, available, solved, onOpen
         {task.topic && <div className="topic">Topic: {task.topic}</div>}
         {task.problems && task.problems.length > 0 && (
           <>
-            <div className="problems-label">Problems{hasOptional ? ' · dashed = optional' : ''}{task.problems.some((p) => available?.has(p.n)) ? ' · solve them in order' : ''}</div>
+            <div className="problems-label">Problems{hasOptional ? ' · dashed = optional' : ''}{task.problems.some((p) => available?.has(p.n)) ? ' · solve them in order' : ''}
+              {used && onReset && <button type="button" className="reset-btn" aria-label="Reset this card’s problems (grown-up)" onClick={onReset}>↺ Reset</button>}
+            </div>
             <div className="icons">
               {task.problems.map((p, i) => (
                 <span key={p.n} className={available?.has(p.n) ? 'coin-wrap' : 'coin-plain'}>
