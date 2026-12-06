@@ -150,7 +150,10 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
 
   // NB: braces matter. An effect must return nothing or a cleanup function, and Chrome's scrollTo
   // returns a value, which makes React throw and blanks the whole page.
+  // A phone swipe keeps the page where it is (`keepScroll`); the Back / Next buttons start the new box at the top.
+  const keepScroll = useRef(false);
   useEffect(() => {
+    if (keepScroll.current) { keepScroll.current = false; return; }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [box.id]);
 
@@ -170,9 +173,10 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
 
   // Back / Next (buttons and phone swipes); `back` makes the new box slide in from the left
   const [back, setBack] = useState(false);
-  const go = (dir: -1 | 1) => {
+  const go = (dir: -1 | 1, swipe = false) => {
     const t = dir < 0 ? prev : next;
     if (!t) return;
+    keepScroll.current = swipe;
     setBack(dir < 0);
     onNavigate(level, t.c, t.b);
   };
@@ -199,7 +203,7 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
       const t = e.changedTouches[0];
       const dx = t.clientX - x0, dy = t.clientY - y0;
       if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - t0 > 700) return;
-      goRef.current(dx < 0 ? 1 : -1);
+      goRef.current(dx < 0 ? 1 : -1, true);
     };
     el.addEventListener('touchstart', start, { passive: true });
     el.addEventListener('touchend', end, { passive: true });
