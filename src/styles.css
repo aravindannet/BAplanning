@@ -987,14 +987,31 @@ nav { gap: 3px; }
   .brand span:first-child, .brand span:last-child { font-size: 19px; }
   .switch button { padding: 5px 12px; font-size: 14px; }
   .dot { width: 30px; height: 30px; font-size: 13px; }
-  .track { position: sticky; bottom: 6px; z-index: 5; margin: 0 8px 6px; padding: 6px; }
+  .track { position: relative; margin: 4px 10px 12px; padding: 6px; } /* at the end of the page, not floating over it */
   .track .bn, .track .bn.next { min-width: 0; flex: 1; height: 44px; padding: 0 12px; font-size: 16px; }
   .track { gap: 8px; }
   .overlay { padding: 6px; }
-  .dialog { max-width: calc(100vw - 12px); }
-  .problem-head { flex-wrap: wrap; row-gap: 8px; }
+  .overlay { grid-template-columns: minmax(0, 1fr); justify-items: center; } /* lets max-width: 100% apply to windows */
+  .dialog { max-width: 100%; }
+  .dialog.confirm { margin-top: 0; padding: 26px 16px 18px; }
+  .dialog.confirm h2 { font-size: 22px; padding: 0 34px; }
+  .dialog.confirm input { letter-spacing: .08em; font-size: 20px; min-width: 0; width: 100%; box-sizing: border-box; }
+  .dialog.confirm .numpad { grid-template-columns: repeat(3, 58px); gap: 8px; }
+  .dialog.confirm .numkey { width: 58px; height: 48px; }
+  .dialog:not(.problem):not(.learn):not(.confirm) { margin-top: 40px; padding: 60px 18px 22px; }
+  .pin { padding: 16px; text-align: center; }
+  .pin .sign { max-width: 100%; font-size: clamp(26px, 9vw, 44px); }
+  .problem-head { flex-wrap: wrap; row-gap: 8px; flex: none; } /* never squashed: wrapped rows spilled over the question */
   .problem-src { flex: 1 1 auto; font-size: 13px; }
-  .dialog.problem, .dialog.learn { width: calc(100vw - 12px); padding: 16px 12px; }
+  /* row 1: coin, book and page, ✕ at the top right; row 2: hearts, bulbs and Rough note centred together */
+  .problem-head .coin.big { order: 1; }
+  .problem-head .problem-src { order: 2; }
+  .problem-head .x-close-head { order: 3; margin-left: auto; }
+  .problem-head::after { content: ''; order: 4; flex-basis: 100%; height: 0; }
+  .problem-head .lives { order: 5; margin-left: auto; }
+  .problem-head .rough-open { order: 6; margin-left: 0; margin-right: auto; }
+  .problem-head:not(:has(.lives)) .rough-open { margin-left: auto; }
+  .dialog.problem, .dialog.learn { width: 100%; padding: 16px 12px; } /* 100vw counted the scrollbar too */
 }
 .problem-head .coin.big { flex: none; } /* never squeezed: the medal would spill over the question */
 
@@ -1028,3 +1045,40 @@ nav { gap: 3px; }
   animation: frost-in .22s ease-out both;
 }
 @keyframes frost-in { from { background-color: rgba(225, 235, 250, 0); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } }
+
+/* touch screens: no visible scrollbars in windows (swiping still scrolls); they took space and covered content */
+@media (hover: none), (pointer: coarse), (max-width: 600px) {
+  .overlay, .overlay * { scrollbar-width: none; -ms-overflow-style: none; }
+  .overlay::-webkit-scrollbar, .overlay *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .overlay { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  html, body { scrollbar-width: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; }
+}
+@media (max-width: 600px), (max-height: 500px) { .pb-track { display: none; } } /* the drawn scrollbar covered text on phones */
+
+/* ---------- Progress in colour: the chapter's boxes-done bar fills green to gold with soft stripes; on narrow
+   screens it gets its own full-width row, and each chapter pill in the top strip fills green as boxes are done ---------- */
+.banner .xp { background: #24448f; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .3); }
+.banner .xp-fill {
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, .18) 0 8px, rgba(255, 255, 255, 0) 8px 16px),
+    linear-gradient(90deg, #4fc35e, #9bdc4a 55%, #ffd23f);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .45);
+}
+.banner .xp span { text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+@media (max-width: 900px) {
+  .banner { flex-wrap: wrap; }
+  .banner .xp { display: grid !important; order: 9; flex: 1 1 100%; width: auto; height: 26px; }
+  .banner .xp span { font-size: 14px; }
+  .chapter, .chapter.part, .chapter.full {
+    background: linear-gradient(90deg, rgba(95, 205, 105, .85) var(--p), rgba(255, 255, 255, .12) var(--p));
+  }
+  .chapter.full { background: #3fae4a; }
+  .chapter.full .name::before { content: '✓ '; }
+  .chapter.active { background: linear-gradient(90deg, #8fdc7c var(--p), #ffd23f var(--p)); }
+  .chapter .count { display: inline-block !important; margin-left: 6px; }
+  .chapter.full .count { display: none !important; }
+}
+/* no visible scrollbars on the navigation (the strip and panel still scroll by swipe or wheel) */
+nav, .sidebar { scrollbar-width: none !important; -ms-overflow-style: none; }
+nav::-webkit-scrollbar, .sidebar::-webkit-scrollbar { display: none; width: 0; height: 0; }

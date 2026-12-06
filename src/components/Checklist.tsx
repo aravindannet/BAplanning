@@ -167,6 +167,17 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
   const next = idx < chapter.boxes.length - 1 ? { c: chapter.number, b: idx + 2 } : ci < chapters.length - 1 ? { c: chapters[ci + 1].number, b: 1 } : null;
 
   const pct = (doneCount / chapter.boxes.length) * 100;
+
+  // On narrow screens the chapter list is a sideways-scrolling strip: bring the current chapter to the middle,
+  // so the next chapters show without scrolling by hand. (Only scrolls the strip, never the page.)
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const strip = navRef.current;
+    const on = strip?.querySelector<HTMLElement>('.chapter.active');
+    if (!strip || !on || strip.scrollWidth <= strip.clientWidth + 1) return;
+    const s = strip.getBoundingClientRect(), a = on.getBoundingClientRect();
+    strip.scrollBy({ left: a.left + a.width / 2 - (s.left + s.width / 2), behavior: 'smooth' });
+  }, [level, chapter.number]);
   const allDone = doneCount === chapter.boxes.length;
 
   return (
@@ -184,7 +195,7 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
           ))}
         </div>
         <div className="side-label">CHAPTERS</div>
-        <nav>
+        <nav ref={navRef}>
           {plan.chapters.map((c) => {
             const n = c.boxes.filter((b) => isBoxDone(b, d)).length;
             const full = n === c.boxes.length;
