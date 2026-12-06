@@ -1138,3 +1138,10 @@ nav::-webkit-scrollbar, .sidebar::-webkit-scrollbar { display: none; width: 0; h
 .problem-prompt input.frac-box { flex: none; width: calc(60px * var(--ps, 1)); height: calc(40px * var(--ps, 1)); padding: 0 4px; text-align: center; font: 700 calc(22px * var(--ps, 1)) var(--sans); border: 3px dashed var(--blue); border-radius: 10px; background: #fffdf6; color: var(--blue); }
 .problem-prompt input.frac-box.w { height: calc(52px * var(--ps, 1)); font-size: calc(26px * var(--ps, 1)); }
 .problem-prompt input.frac-box.on { border-style: solid; border-color: var(--gold-dk); background: #fff8dc; box-shadow: 0 0 0 3px var(--yellow); }
+
+/* Phones only (the same size rule as the phone layout): with a window open, a finger on it never scrolls the page behind it
+   (puzzle windows have nothing to scroll inside). The iPad layout is unchanged. */
+@media (max-width: 600px), (max-height: 500px) {
+  .overlay { overscroll-behavior: contain; }
+  html:has(.overlay), body:has(.overlay) { overflow: hidden; overscroll-behavior: none; }
+}

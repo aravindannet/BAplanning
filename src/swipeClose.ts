@@ -5,8 +5,9 @@ import { useEffect, useRef, type RefObject } from 'react';
 const PHONE = '(max-width: 600px), (max-height: 500px)';
 /** pulled further than this (px), the window closes; less, it springs back */
 const CLOSE_AT = 110;
-/** drawing, puzzle boards and text boxes keep their own finger moves */
-const KEEP = 'canvas, .rough-page, .pz, textarea, input, select';
+/** drawing, the two boards you drag a finger across (Sum-Link, Maze) and text boxes keep their own finger moves;
+ *  every other board is tapped, so a downward pull that starts on one still pulls the window */
+const KEEP = 'canvas, .rough-page, .pl-cell, textarea, input, select';
 
 /**
  * Pull a window down to close it on a phone: the window follows the finger and closes once pulled far enough.
