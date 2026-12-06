@@ -5,11 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { checkAnswer, padKeys } from '../netlify/functions/_answer.ts';
-import { applyKey, fracBoxes, fracText, isFracPad } from '../src/pad.ts';
+import { applyKey, eqBoxes, eqText, fracBoxes, fracText, isFracPad } from '../src/pad.ts';
 import { checkPuzzle, editableCells, validateSolution } from '../netlify/functions/_puzzle.ts';
 
 // [file, last problem, problems not loaded]
-const CHAPTERS = [['ba4-c5.mjs', 147, [97, 122, 123]], ['ba4-c6.mjs', 120, []], ['ba4-c7.mjs', 147, []], ['ba4-c8.mjs', 192, []]];
+const CHAPTERS = [['ba4-c5.mjs', 147, [97, 122, 123]], ['ba4-c6.mjs', 120, []], ['ba4-c7.mjs', 147, []], ['ba4-c8.mjs', 192, []], ['ba4-c9.mjs', 215, []]];
 
 for (const [name, count, missing] of CHAPTERS) {
   const file = new URL(`../problem-data/${name}`, import.meta.url);
@@ -62,9 +62,13 @@ for (const [name, count, missing] of CHAPTERS) {
 
 // Every typed answer can be entered on the on-screen number pad using only the keys it is given
 // (answers with letters get the keyboard instead), and what the pad produces is marked right.
-for (const name of ['ba4-c4.mjs', 'ba4-c5.mjs', 'ba4-c6.mjs', 'ba4-c7.mjs', 'ba4-c8.mjs']) {
+for (const name of ['ba4-c4.mjs', 'ba4-c5.mjs', 'ba4-c6.mjs', 'ba4-c7.mjs', 'ba4-c8.mjs', 'ba4-c9.mjs']) {
   const file = new URL(`../problem-data/${name}`, import.meta.url);
   const have = fs.existsSync(file);
+  test(`${name}: every {blank} in a prompt has an answer part`, { skip: !have }, async () => {
+    const probs = (await import(file.href)).default;
+    for (const p of probs) for (const m of p.prompt.matchAll(/\{(\w+)\}/g)) assert.ok(p.parts.some((x) => x.label === m[1]), `#${p.n}: {${m[1]}} has no part`);
+  });
   test(`${name}: every number answer can be typed on the pad`, { skip: !have }, async () => {
     const probs = (await import(file.href)).default;
     let padded = 0;
@@ -72,7 +76,18 @@ for (const name of ['ba4-c4.mjs', 'ba4-c5.mjs', 'ba4-c6.mjs', 'ba4-c7.mjs', 'ba4
       if (p.kind === 'explain') continue;
       for (const part of p.parts) {
         if (part.choices) continue;
-        const keys = padKeys(part.answer);
+        if (part.eq) {
+          // two rows of ☐ − ☐ = ☐: the boxes make the answer text, in either row order
+          const b = eqBoxes(part.answer);
+          assert.equal(b.length, 6, `#${p.n}: six boxes`);
+          assert.ok(checkAnswer(eqText(b), [part.answer]), `#${p.n}: boxes give "${eqText(b)}", should be right`);
+          assert.ok(checkAnswer(eqText([...b.slice(3), ...b.slice(0, 3)]), [part.answer]), `#${p.n}: rows swapped should be right`);
+          assert.ok(!checkAnswer(eqText([...b.slice(0, 3), ...b.slice(0, 3)]), [part.answer]), `#${p.n}: the same equation twice must be wrong`);
+          assert.ok(!checkAnswer(eqText([b[1], b[0], b[2], ...b.slice(3)]), [part.answer]), `#${p.n}: a false equation must be wrong`);
+          padded++;
+          continue;
+        }
+        const keys = padKeys(part.answer, part.signed);
         if (keys === null) {
           assert.match(part.answer, /[a-z]/i, `#${p.n}: no pad for "${part.answer}"`);
           continue;

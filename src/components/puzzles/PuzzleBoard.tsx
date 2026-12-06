@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { conflicts, key, regionOf, type Cells, type PuzzleSpec } from '../../../netlify/functions/_puzzle';
 import { BlobBoard, PyramidBoard, SieveBoard, TimesTableBoard } from './FactorBoards';
 import { ConstellationBoard, MazeBoard, SumLinkBoard } from './PathBoards';
+import { HexPathBoard, IntGrid, TttBoard } from './IntBoards';
 
 interface Props {
   spec: PuzzleSpec;
@@ -44,6 +45,14 @@ export function PuzzleBoard({ spec, cells, onChange }: Props) {
       return <ConstellationBoard spec={spec} cells={cells} bad={bad} readOnly={readOnly} onChange={(c) => onChange?.(c)} />;
     case 'maze':
       return <MazeBoard spec={spec} cells={cells} bad={bad} readOnly={readOnly} onChange={(c) => onChange?.(c)} />;
+    case 'sumsq':
+    case 'crossnum':
+    case 'magic':
+      return <IntGrid spec={spec} cells={cells} bad={bad} readOnly={readOnly} onChange={(c) => onChange?.(c)} />;
+    case 'ttt':
+      return <TttBoard spec={spec} cells={cells} bad={bad} readOnly={readOnly} onChange={(c) => onChange?.(c)} />;
+    case 'hexpath':
+      return <HexPathBoard spec={spec} cells={cells} bad={bad} readOnly={readOnly} onChange={(c) => onChange?.(c)} />;
   }
 }
 

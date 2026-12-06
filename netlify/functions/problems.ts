@@ -142,7 +142,7 @@ export default withMongo(async (req: Request): Promise<Response> => {
       images: p.images.question,
       kind: p.kind ?? 'text',
       // typed parts get an on-screen number pad with just the symbol keys the answer uses (null: letters, use the keyboard)
-      parts: p.parts.map((x) => ({ label: x.label, ...(x.choices ? { choices: x.choices } : {}), ...(x.multi ? { multi: true } : {}), ...(!x.choices && (p.kind ?? 'text') !== 'explain' ? { pad: padKeys(x.answer) } : {}) })),
+      parts: p.parts.map((x) => ({ label: x.label, ...(x.choices ? { choices: x.choices } : {}), ...(x.multi ? { multi: true } : {}), ...(x.eq ? { eq: true, pad: ['−'] } : !x.choices && (p.kind ?? 'text') !== 'explain' ? { pad: padKeys(x.answer, x.signed) } : {}) })),
       ...(p.puzzle ? { puzzle: p.puzzle } : {}),
       hasBookHint: Boolean(p.bookHint),
       ...(peek ? { peek: true } : {}),

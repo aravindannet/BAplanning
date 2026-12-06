@@ -5,7 +5,7 @@ import { Confetti } from './CompleteDialog';
 import { PuzzleBoard } from './puzzles/PuzzleBoard';
 import { ChoicePicker } from './puzzles/ChoicePicker';
 import { NumberPad } from './NumberPad';
-import { EMPTY_FRAC, applyKey, fracText, isFracPad, type FracBoxes } from '../pad';
+import { EMPTY_FRAC, applyIntKey, applyKey, eqText, fracText, isFracPad, type FracBoxes } from '../pad';
 import { MathText, copyPlainFractions } from './MathText';
 import { play, useWindowSound } from '../sound';
 import { RoughNote, RoughThumb } from './RoughNote';
@@ -66,6 +66,33 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
     setFrac((f) => ({ ...f, [label]: b }));
     setAnswers((a) => ({ ...a, [label]: fracText(b) }));
   };
+  // "find two ways" answers: two rows of ☐ − ☐ = ☐ (six boxes); the pad types into the box last tapped
+  const [eqVals, setEqVals] = useState<Record<string, string[]>>({});
+  const [eqBox, setEqBox] = useState(0);
+  const setEqPart = (label: string, v: string[]) => {
+    setEqVals((e) => ({ ...e, [label]: v }));
+    setAnswers((a) => ({ ...a, [label]: eqText(v) }));
+  };
+  const eqInput = (label: string, i: number) => {
+    const v = eqVals[label] ?? [];
+    const on = (active ?? padParts[0]?.label) === label && eqBox === i;
+    return (
+      <input
+        ref={i === 0 ? (el) => { first.current = el; } : undefined}
+        className={`frac-box eq-box${on ? ' on' : ''}`}
+        value={(v[i] ?? '').replace('-', '−')}
+        onChange={(e) => {
+          const t = e.target.value.replace(/−/g, '-');
+          if (!/^-?\d{0,2}$/.test(t)) return;
+          const nv = [...v]; nv[i] = t; setEqPart(label, nv);
+        }}
+        onFocus={() => { setActive(label); setEqBox(i); }}
+        inputMode="none"
+        autoComplete="off"
+        aria-label={`${i < 3 ? 'first' : 'second'} equation, box ${(i % 3) + 1}`}
+      />
+    );
+  };
   /** One of the three boxes of a fraction answer (the pad types into the one last tapped; a real keyboard types too). */
   const fracInput = (label: string, box: keyof FracBoxes, isFirst = false) => {
     const b = frac[label] ?? EMPTY_FRAC;
@@ -125,6 +152,8 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
     setActive(null);
     setFrac({});
     setFracBox('w');
+    setEqVals({});
+    setEqBox(0);
     setWrong(0);
     setBump(null);
     setWrongParts(new Set());
@@ -233,6 +262,12 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
   const padPart = padParts.find((x) => x.label === active) ?? padParts[0];
   const pressKey = (k: string) => {
     if (!padPart) return;
+    if (padPart.eq) {
+      const v = [...(eqVals[padPart.label] ?? [])];
+      v[eqBox] = applyIntKey(v[eqBox] ?? '', k, 2);
+      setEqPart(padPart.label, v);
+      return;
+    }
     if (isFracPad(padPart.pad)) {
       const b = frac[padPart.label] ?? EMPTY_FRAC;
       const cur = b[fracBox];
@@ -251,6 +286,54 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
       el?.setSelectionRange(caret, caret);
     });
   };
+
+  // Blanks printed in the prompt as {label}: a box to type in (or, for a < / > choice, a circle that cycles when tapped),
+  // drawn right where the book has the blank line or circle. Parts with a blank there get no separate answer row.
+  const blankLabels = new Set([...(p?.prompt ?? '').matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((l) => p?.parts.some((x) => x.label === l)));
+  const promptView = (() => {
+    if (!p) return null;
+    if (!blankLabels.size) return <MathText text={p.prompt} />;
+    let seen = 0;
+    return p.prompt.split(/\{(\w+)\}/).map((bit, k) => {
+      if (k % 2 === 0) return <MathText key={k} text={bit} />;
+      const part = p.parts.find((x) => x.label === bit);
+      if (!part) return bit;
+      const at = seen++;
+      const v = answers[bit] ?? '';
+      if (solved) return <span key={k} className={`blank-done${part.choices ? ' circle' : ''}`}>{v || (part.choices ? '' : '\u2002')}</span>;
+      if (isFracPad(part.pad)) {
+        return (
+          <span key={k} className={`frac-in blank-frac${padPart?.label === bit ? ' pad-active' : ''}`} role="group" aria-label={`blank ${at + 1}`}>
+            {fracInput(bit, 'w', at === 0)}
+            <span className="frac-stack">
+              {fracInput(bit, 'n')}
+              {fracInput(bit, 'd')}
+            </span>
+          </span>
+        );
+      }
+      if (part.choices) {
+        const order = ['', ...part.choices];
+        return (
+          <button key={k} type="button" className={`blank-circle${wrongParts.has(bit) ? ' bad' : ''}`} aria-label={`blank ${at + 1}: ${v || 'empty'}. Tap to change.`} onClick={() => setAnswers({ ...answers, [bit]: order[(order.indexOf(v) + 1) % order.length] })}>{v}</button>
+        );
+      }
+      return (
+        <input
+          key={k}
+          ref={(el) => { inputs.current[bit] = el; if (at === 0) first.current = el; }}
+          className={`blank-box${wrongParts.has(bit) ? ' bad' : ''}${part.pad && (padPart?.label === bit) ? ' on' : ''}`}
+          value={v}
+          onChange={(e) => setAnswers({ ...answers, [bit]: e.target.value })}
+          onFocus={() => setActive(bit)}
+          inputMode={part.pad ? 'none' : 'text'}
+          autoComplete="off"
+          autoCapitalize="off"
+          aria-label={`blank ${at + 1}`}
+        />
+      );
+    });
+  })();
 
   const submit = async () => {
     if (!p || busy || !allFilled || p.peek) return;
@@ -346,7 +429,7 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
         {!p && msg && <p className="what">{msg}</p>}
         {p && (
           <>
-            <div className="problem-prompt"><MathText text={p.prompt} /></div>
+            <div className="problem-prompt">{promptView}</div>
             {p.images.map((id) => (
               <img key={id} className="problem-img" src={problemImageUrl(id)} alt="Problem picture" onLoad={() => { setFit(0); setFitEpoch((e) => e + 1); }} />
             ))}
@@ -423,7 +506,7 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
                 }}
               >
                 {p.puzzle && <PuzzleBoard spec={p.puzzle} cells={cells} onChange={setCells} />}
-                {p.parts.map((part, i) => (
+                {p.parts.filter((part) => !blankLabels.has(part.label)).map((part, i) => (
                   <div key={part.label} className={`answer-row${wrongParts.has(part.label) ? ' bad' : ''}`}>
                     {(p.parts.length > 1 || p.puzzle?.type === 'logicgrid') && <span className="part-label">{part.label}</span>}
                     {part.choices && part.multi ? (
@@ -460,6 +543,14 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
                         placeholder="Write your answer and explain why"
                         aria-label="Your explanation"
                       />
+                    ) : part.eq ? (
+                      <span className={`eq-in${padParts.length > 1 && padPart?.label === part.label ? ' pad-active' : ''}`} role="group" aria-label="Your two equations">
+                        {[0, 3].map((r) => (
+                          <span className="eq-row" key={r}>
+                            {eqInput(part.label, r)}<b>−</b>{eqInput(part.label, r + 1)}<b>=</b>{eqInput(part.label, r + 2)}
+                          </span>
+                        ))}
+                      </span>
                     ) : isFracPad(part.pad) ? (
                       <span className={`frac-in${padParts.length > 1 && padPart?.label === part.label ? ' pad-active' : ''}`} role="group" aria-label={p.parts.length > 1 ? `Answer ${part.label}` : 'Your answer'}>
                         {fracInput(part.label, 'w', i === 0)}

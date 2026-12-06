@@ -66,7 +66,7 @@ export async function makeHint(p: ProblemDoc, wrongAnswer: string, level = 1, ct
   const ask = (messages: Msg[]) => callModel(key, SYSTEM, messages);
   try {
     const content = [
-      { type: 'text', text: `PROBLEM:\n${p.prompt}` },
+      { type: 'text', text: `PROBLEM:\n${p.prompt.replace(/\{\w+\}/g, '___')}` },
       ...(await imageBlocks(p.images.question)),
       { type: 'text', text: `OFFICIAL BEAST ACADEMY SOLUTION:\n${p.solution}` },
       ...(await imageBlocks(p.images.solution)),
@@ -111,7 +111,7 @@ export async function judgeExplanation(p: ProblemDoc, text: string): Promise<{ o
   if (!key) return { ok: true, ai: false };
   try {
     const content = [
-      { type: 'text', text: `QUESTION:\n${p.prompt}` },
+      { type: 'text', text: `QUESTION:\n${p.prompt.replace(/\{\w+\}/g, '___')}` },
       ...(await imageBlocks(p.images.question)),
       { type: 'text', text: `OFFICIAL BEAST ACADEMY SOLUTION:\n${p.solution}` },
       { type: 'text', text: `THE CHILD'S ANSWER:\n${t.slice(0, 1000)}\n\nReply with the JSON now.` },

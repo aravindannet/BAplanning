@@ -299,3 +299,107 @@ export function deriveC8(spec) {
   if (spec.type === 'constellation') return solveConstellation(spec);
   throw new Error(`not a Ch 8 type: ${spec.type}`);
 }
+
+// ---- Chapter 9 (Integers) ----
+import { hexNeighbours, intOf, LINES3 } from '../netlify/functions/_puzzle.ts';
+
+/** Integer Path: the only possible path visits the numbers least to greatest; prove each step touches the next. */
+export function solveHexPath(spec) {
+  const order = spec.vals.map((v, i) => [Number(v), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  if (new Set(spec.vals).size !== spec.vals.length) throw new Error('hexagon numbers repeat');
+  for (let i = 1; i < order.length; i++) if (!hexNeighbours(spec.hexes, order[i - 1]).includes(order[i])) throw new Error(`${spec.vals[order[i - 1]]} and ${spec.vals[order[i]]} do not touch`);
+  return Object.fromEntries(order.map((hex, i) => [String(hex), String(i + 1)]));
+}
+
+/** All Sum Squares: digits 1-9 once each, any signs, rows / columns summing as asked. */
+export function solveSumSquare(spec, limit = 5) {
+  const out = [];
+  const grid = Array(9).fill(null);
+  const used = new Set();
+  const rec = (i) => {
+    if (out.length >= limit) return;
+    if (i === 9) { out.push([...grid]); return; }
+    const r = Math.floor(i / 3), c = i % 3, k = `${r},${c}`;
+    const opts = spec.givens[k] !== undefined ? [Number(spec.givens[k])] : [...Array(9)].flatMap((_, d) => [d + 1, -(d + 1)]);
+    for (const v of opts) {
+      if (used.has(Math.abs(v))) continue;
+      grid[i] = v;
+      if (c === 2 && grid[i - 2] + grid[i - 1] + v !== spec.rows[r]) continue;
+      if (r === 2 && grid[c] + grid[3 + c] + v !== spec.cols[c]) continue;
+      used.add(Math.abs(v));
+      rec(i + 1);
+      used.delete(Math.abs(v));
+    }
+    grid[i] = null;
+  };
+  rec(0);
+  return out.map((g) => Object.fromEntries(g.map((v, i) => [`${Math.floor(i / 3)},${i % 3}`, String(v)])));
+}
+
+/** All Cross-Number fillings (values -60..60) that make the six equations true. */
+export function solveCrossNumber(spec, limit = 5) {
+  const out = [];
+  const N = [...Array(9)].map((_, i) => { const g = spec.givens[`${Math.floor(i / 3)},${i % 3}`]; return g === undefined ? null : Number(g); });
+  const at = (r, c) => r * 3 + c;
+  const ap = (op, a, b) => (op === '+' ? a + b : a - b);
+  const eqs = [];
+  for (let i = 0; i < 3; i++) { eqs.push([at(i, 0), spec.rowOps[i], at(i, 1), at(i, 2)]); eqs.push([at(0, i), spec.colOps[i], at(1, i), at(2, i)]); }
+  const propagate = (v) => {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [a, op, b, c] of eqs) {
+        const known = [a, b, c].filter((x) => v[x] !== null).length;
+        if (known === 3 && ap(op, v[a], v[b]) !== v[c]) return false;
+        if (known === 2) {
+          if (v[c] === null) v[c] = ap(op, v[a], v[b]);
+          else if (v[b] === null) v[b] = op === '+' ? v[c] - v[a] : v[a] - v[c];
+          else v[a] = op === '+' ? v[c] - v[b] : v[c] + v[b];
+          changed = true;
+        }
+      }
+    }
+    return true;
+  };
+  const rec = (v) => {
+    if (out.length >= limit) return;
+    if (!propagate(v)) return;
+    const i = v.indexOf(null);
+    if (i < 0) { out.push(v); return; }
+    for (let x = -60; x <= 60; x++) { const w = [...v]; w[i] = x; rec(w); }
+  };
+  rec(N);
+  return out.map((v) => Object.fromEntries(v.map((x, i) => [`${Math.floor(i / 3)},${i % 3}`, String(x)])));
+}
+
+/** All Magic Squares (lines sum to target) from the given numbers. */
+export function solveMagic(spec) {
+  const out = [];
+  const nums = spec.nums, used = Array(9).fill(false), g = Array(9).fill(0);
+  const rec = (i) => {
+    if (i === 9) { if (LINES3.every((ln) => ln.reduce((t, [r, c]) => t + g[r * 3 + c], 0) === spec.target)) out.push([...g]); return; }
+    for (let j = 0; j < 9; j++) { if (used[j]) continue; used[j] = true; g[i] = nums[j]; rec(i + 1); used[j] = false; }
+  };
+  rec(0);
+  return out.map((v) => Object.fromEntries(v.map((x, i) => [`${Math.floor(i / 3)},${i % 3}`, String(x)])));
+}
+
+/** Every single placement that satisfies an Integer-Tac-Toe puzzle's goal. */
+export function solveTtt(spec) {
+  const vals = spec.mover === 'pos' ? [1, 2, 3] : [-1, -2, -3];
+  const out = [];
+  spec.board.forEach((row, r) => row.forEach((v, c) => {
+    if (v !== '') return;
+    for (const x of vals) { const sol = { [`${r},${c}`]: String(x) }; if (validateSolution(spec, sol).length === 0) out.push(sol); }
+  }));
+  return out;
+}
+
+export function deriveC9(spec) {
+  if (spec.type === 'hexpath') return solveHexPath(spec);
+  if (spec.type === 'sumsq') { const s = solveSumSquare(spec); if (s.length !== 1) throw new Error(`${s.length} Sum Square answers`); return s[0]; }
+  if (spec.type === 'crossnum') { const s = solveCrossNumber(spec); if (s.length < 1) throw new Error('no cross-number answer'); return { ...s[0], __count: s.length }; }
+  if (spec.type === 'magic') { const s = solveMagic(spec); if (!s.length) throw new Error('no magic square'); return { ...s[0], __count: s.length }; }
+  if (spec.type === 'ttt') { const s = solveTtt(spec); if (s.length !== 1) throw new Error(`${s.length} Tic-Tac-Toe answers`); return s[0]; }
+  throw new Error(`not a Ch 9 type: ${spec.type}`);
+}

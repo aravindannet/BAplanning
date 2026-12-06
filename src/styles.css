@@ -1086,3 +1086,55 @@ nav::-webkit-scrollbar, .sidebar::-webkit-scrollbar { display: none; width: 0; h
 /* going back a box (Back button or a swipe to the right): the box slides in from the left */
 @keyframes box-in-left { from { opacity: 0; transform: translateX(-48px) scale(.97); } to { opacity: 1; transform: none; } }
 .content.from-left .paper { animation-name: box-in-left; }
+
+/* ---------- Chapter 9 boards: Sum Squares, Cross-Number, Magic Square, Integer-Tac-Toe, Integer Path (IntBoards.tsx) ---------- */
+.ig-sums, .ig-magic { display: flex; flex-direction: column; align-items: center; }
+.ig-row { display: flex; }
+.ig-cell { border: 2px solid var(--navy); margin: -1px; font-size: calc(var(--cs) * .46); }
+.ig-pool { margin: 12px 0 0; font: 600 17px var(--sans); color: var(--navy); }
+.ig-cross { --cw: min(64px, calc((100vw - 120px) / 3)); display: grid; grid-template-columns: var(--cw) calc(var(--cw) * .5) var(--cw) calc(var(--cw) * .5) var(--cw); grid-template-rows: var(--cw) calc(var(--cw) * .5) var(--cw) calc(var(--cw) * .5) var(--cw); }
+.ig-sym { display: grid; place-items: center; font: 700 calc(var(--cw) * .42) var(--sans); color: var(--navy); }
+.dialog.problem .ig-cross { --cw: min(calc(64px * var(--ps)), calc((100vw - 120px) / 3)); }
+.dialog.problem .ig-pool { font-size: calc(17px * var(--ps)); margin-top: calc(10px * var(--ps)); }
+.pz-sumsq .pz-clue.top, .pz-sumsq .pz-clue.left { color: var(--brick); }
+.ttt-grid { --ts: min(76px, calc((100vw - 120px) / 3)); display: grid; grid-template-columns: repeat(3, var(--ts)); padding: 4px; }
+.dialog.problem .ttt-grid { --ts: min(calc(76px * var(--ps)), calc((100vw - 120px) / 3)); }
+.ttt-cell { width: var(--ts); height: var(--ts); display: grid; place-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; font: 700 calc(var(--ts) * .46) var(--sans); color: var(--navy); }
+.ttt-cell:not(:nth-child(3n)) { border-right: 5px solid var(--navy); }
+.ttt-cell:nth-child(-n+6) { border-bottom: 5px solid var(--navy); }
+.ttt-cell.mine { color: var(--blue); }
+.ttt-cell.sel { background: var(--yellow); box-shadow: inset 0 0 0 3px var(--gold-dk); }
+.ttt-cell.bad { background: #fde2e2; color: var(--red); }
+.numkey.on { background: var(--yellow); }
+.pz-hexpath svg { max-width: 100%; height: auto; }
+.hex.hp polygon { fill: #fffdf6; }
+.hex.hp.in polygon { fill: #fff1e0; stroke: #e8833a; }
+.hex.hp.cur polygon { fill: var(--yellow); stroke: var(--gold-dk); }
+.hex.hp.bad polygon { fill: #fde2e2; stroke: var(--red); }
+.hex.hp text { font-size: 24px; }
+.hp-line { stroke: #e8833a; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; opacity: .75; pointer-events: none; }
+.hp-dot { fill: #e8833a; pointer-events: none; }
+.hp-dot.cur { fill: var(--gold-dk); }
+
+/* "find two ways" answers (Ch 9, 147-152): two rows of  ☐ − ☐ = ☐  */
+.eq-in { display: inline-flex; flex-direction: column; gap: calc(10px * var(--ps, 1)); padding: 6px 10px; border-radius: 12px; }
+.eq-in.pad-active { box-shadow: 0 0 0 3px var(--yellow); }
+.eq-row { display: flex; align-items: center; gap: calc(12px * var(--ps, 1)); }
+.eq-row b { font: 700 calc(34px * var(--ps, 1)) var(--sans); color: var(--navy); }
+.answer-row input.eq-box, .dialog.problem .answer-row input.eq-box { width: calc(84px * var(--ps, 1)); height: calc(64px * var(--ps, 1)); font-size: calc(30px * var(--ps, 1)); }
+.answer-row.bad input.eq-box { border-color: var(--red); background: #fdeeee; }
+
+/* blanks printed inside the prompt, where the book has a blank line or a circle (Ch 9 patterns, number lines, comparisons) */
+.problem-prompt .blank-box { display: inline-block; vertical-align: middle; width: calc(92px * var(--ps, 1)); height: calc(48px * var(--ps, 1)); margin: 2px calc(4px * var(--ps, 1)); padding: 0 6px; text-align: center; font: 700 calc(26px * var(--ps, 1)) var(--sans); color: var(--blue); background: #fffdf6; border: 3px dashed var(--blue); border-radius: 12px; }
+.problem-prompt .blank-box.on { border-style: solid; border-color: var(--gold-dk); background: #fff8dc; box-shadow: 0 0 0 3px var(--yellow); }
+.problem-prompt .blank-box.bad, .problem-prompt .blank-circle.bad { border-color: var(--red); background: #fdeeee; }
+.problem-prompt .blank-circle { display: inline-grid; place-items: center; vertical-align: middle; width: calc(58px * var(--ps, 1)); height: calc(58px * var(--ps, 1)); margin: 2px calc(6px * var(--ps, 1)); padding: 0; border-radius: 50%; border: 3px solid var(--navy); background: #fffdf6; font: 700 calc(30px * var(--ps, 1)) var(--sans); color: var(--blue); box-shadow: 0 3px 0 var(--navy); }
+.problem-prompt .blank-circle:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--navy); }
+.problem-prompt .blank-done { display: inline-block; min-width: 1.6em; text-align: center; border-bottom: 3px solid var(--navy); color: var(--blue); font-weight: 700; margin: 0 .15em; }
+.problem-prompt .blank-done.circle { border: 3px solid var(--navy); border-radius: 50%; min-width: 1.8em; }
+
+/* a fraction blank inside the prompt (Ch 8 counting patterns): the same three boxes, a little smaller, in the row */
+.problem-prompt .blank-frac { vertical-align: middle; padding: 2px calc(4px * var(--ps, 1)); gap: calc(6px * var(--ps, 1)); }
+.problem-prompt input.frac-box { flex: none; width: calc(60px * var(--ps, 1)); height: calc(40px * var(--ps, 1)); padding: 0 4px; text-align: center; font: 700 calc(22px * var(--ps, 1)) var(--sans); border: 3px dashed var(--blue); border-radius: 10px; background: #fffdf6; color: var(--blue); }
+.problem-prompt input.frac-box.w { height: calc(52px * var(--ps, 1)); font-size: calc(26px * var(--ps, 1)); }
+.problem-prompt input.frac-box.on { border-style: solid; border-color: var(--gold-dk); background: #fff8dc; box-shadow: 0 0 0 3px var(--yellow); }

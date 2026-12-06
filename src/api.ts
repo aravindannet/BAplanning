@@ -60,7 +60,7 @@ export interface ProblemView {
   prompt: string;
   images: string[];
   kind?: 'text' | 'puzzle' | 'explain';
-  parts: { label: string; choices?: string[]; multi?: boolean; pad?: string[] | null }[]; // pad: number-pad symbol keys (null = use the keyboard)
+  parts: { label: string; choices?: string[]; multi?: boolean; eq?: boolean; pad?: string[] | null }[]; // pad: number-pad symbol keys (null = use the keyboard)
   puzzle?: PuzzleSpec;
   hasBookHint?: boolean;
   peek?: boolean; // a grown-up look into a locked card: answers can't be checked

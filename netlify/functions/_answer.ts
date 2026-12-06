@@ -22,6 +22,7 @@ function canon(raw: string): string {
   s = s.replace(/÷/g, '/').replace(/×/g, '*').replace(/(\d)\s*x\s*(?=\d)/g, '$1*').replace(/[−–]/g, '-');
   s = s.replace(/^[a-z]\s*=\s*/, ''); // "x = 5"
   s = s.replace(/[$,]/g, '').replace(/%/g, '').replace(/[“”"']/g, '');
+  s = s.replace(/\s*°\s*[cf]?\b/g, ''); // temperatures: "-5°F" is -5
   const stripped = s.replace(UNIT_WORDS, ' ').replace(/\s+/g, ' ').trim();
   s = stripped || s.replace(/\s+/g, ' ').trim(); // an answer that is only a unit-like word ("m") stays
   s = s.replace(/\s*r\s*(\d+)$/, 'r$1'); // remainders: "3 r 2" -> "3r2"
@@ -73,6 +74,18 @@ export function pairListKey(raw: string): string | null {
   return pairs.sort().join('|');
 }
 
+/**
+ * "5 − (-4) = 9, 5 − 9 = (-4)" -> "5--4=9|5-9=-4" (sorted); null unless every item is an equation with one "=" made of
+ * whole numbers, + and −. Spaces and brackets don't matter, and the order of the equations doesn't either, but each
+ * equation keeps its own order (9 − 5 = -4 is a different, false, equation).
+ */
+export function equationListKey(raw: string): string | null {
+  const parts = raw.split(/[,;]/).map((t) => t.replace(/[−–]/g, '-').replace(/[\s()]/g, '')).filter(Boolean);
+  if (!parts.length) return null;
+  for (const t of parts) if (!/^-?\d+(?:[-+]-?\d+)*=-?\d+(?:[-+]-?\d+)*$/.test(t)) return null;
+  return parts.sort().join('|');
+}
+
 export function checkAnswer(input: string, accepted: string[]): boolean {
   const given = input.trim();
   if (!given) return false;
@@ -82,6 +95,9 @@ export function checkAnswer(input: string, accepted: string[]): boolean {
   // lists of pairs ("1×30, 2×15" or "13 & 31, 17 & 71"): any order, either way round
   for (const a of accepted) { const k = pairListKey(a); if (k && pairListKey(given) === k) return true; }
   if (accepted.length && accepted.every((a) => pairListKey(a))) return false;
+  // lists of equations ("5 − 9 = -4, 5 − (-4) = 9"): any order, spaces and brackets ignored, each equation as written
+  for (const a of accepted) { const k = equationListKey(a); if (k && equationListKey(given) === k) return true; }
+  if (accepted.length && accepted.every((a) => equationListKey(a))) return false;
   const gc = canon(given);
   if (accepted.some((a) => canon(a) === gc)) return true;
   // a number followed by plain words ("55 pairs", "35 buses") counts when the answer is that number
@@ -101,9 +117,10 @@ export const PAD_SYMBOLS = [',', '×', '^', '÷', '=', '&', '/', '.', '−'] as 
  * Keys for the number pad, or null when the answer has letters (then the iPad keyboard is used).
  * Based on the main answer only: the kid needs to be able to type that one form.
  */
-export function padKeys(answer: string): string[] | null {
+export function padKeys(answer: string, signed = false): string[] | null {
   const a = answer.replace(/-/g, '−');
   if (/[a-z]/i.test(a)) return null;
   if (![...a].every((ch) => /[\d\s]/.test(ch) || (PAD_SYMBOLS as readonly string[]).includes(ch))) return null;
-  return PAD_SYMBOLS.filter((k) => a.includes(k));
+  // `signed`: the answer may be positive or negative, so the − key is always there (no hint from its absence)
+  return PAD_SYMBOLS.filter((k) => a.includes(k) || (signed && k === '−'));
 }

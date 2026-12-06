@@ -82,7 +82,7 @@ export interface ProblemDoc {
   prompt: string;
   /** text (typed answers, the default) | puzzle (an interactive board) | explain (written reasoning, judged by the AI) */
   kind?: 'text' | 'puzzle' | 'explain';
-  parts: { label: string; answer: string; accepted: string[]; choices?: string[]; multi?: boolean }[]; // answers never sent to the browser
+  parts: { label: string; answer: string; accepted: string[]; choices?: string[]; multi?: boolean; signed?: boolean; eq?: boolean }[]; // `signed`: the number pad always has a − key. Answers never sent to the browser
   puzzle?: PuzzleSpec; // the board layout (public)
   puzzleSolution?: Cells; // never sent to the browser
   bookHint?: string; // the book's own hint (★ problems), shown before any AI hint

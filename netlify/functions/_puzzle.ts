@@ -40,7 +40,21 @@ export type PuzzleSpec =
    * Maze Escape: from the `start` square, skip-count (the same step every move, up/down/left/right) to the
    * `exit` square, which has the way out on its `exitSide`. Cells: "r,c" -> step number ("1" = start).
    */
-  | { type: 'maze'; nums: string[][]; start: string; exit: string; exitSide: 'top' | 'bottom' | 'left' | 'right' };
+  | { type: 'maze'; nums: string[][]; start: string; exit: string; exitSide: 'top' | 'bottom' | 'left' | 'right' }
+  /** Integer Path Puzzle: tap every hexagon from the least number to the greatest, always moving to a touching hexagon. `vals[i]` is hexagon i's number. Cells: hex index -> step number ("1" = least). */
+  | { type: 'hexpath'; hexes: Hex[]; vals: string[] }
+  /** Sum Square: digits 1-9 (each once, some negative) in a 3×3 grid; `rows` / `cols` are the sums. Cells "r,c" -> "-3". */
+  | { type: 'sumsq'; rows: number[]; cols: number[]; givens: Cells }
+  /** Cross-Number: every row (a op b = c) and column (top op middle = bottom) is a true equation. Ops are "+" or "−". Cells "r,c" -> integer. */
+  | { type: 'crossnum'; rowOps: string[]; colOps: string[]; givens: Cells }
+  /** Magic Square: use each of `nums` once so every row, column and diagonal sums to `target`. */
+  | { type: 'magic'; nums: number[]; target: number }
+  /**
+   * Integer-Tac-Toe: `board` has the integers already placed ("" = empty). The `mover` ('pos' places 1-3, 'neg' places -1..-3)
+   * puts ONE number on an empty square. goal 'win': it makes a line of three with sum 0. 'block': the other player then has no
+   * winning reply. 'trap': whatever the other player does next, the mover can win on the following turn. Cells "r,c" -> the number placed.
+   */
+  | { type: 'ttt'; board: string[][]; mover: 'pos' | 'neg'; goal: 'win' | 'block' | 'trap' };
 
 /** "1 3/7", "22/7", "5" -> [numerator, denominator] (exact). NaN parts for anything else. */
 export function fracOf(s: string): [number, number] {
@@ -107,6 +121,39 @@ export function hexNeighbours(hexes: Hex[], i: number): number[] {
   return hexes.flatMap(([r2, x2], j) => (j !== i && ((r2 === r && Math.abs(x2 - x) === 2) || (Math.abs(r2 - r) === 1 && Math.abs(x2 - x) === 1)) ? [j] : []));
 }
 
+/** An integer typed with "-" or "−"; null for anything else (empty, text, decimals). */
+export const intOf = (v: string | undefined): number | null => {
+  const t = (v ?? '').trim().replace(/[−–]/g, '-');
+  return /^-?\d+$/.test(t) ? Number(t) : null;
+};
+/** The 8 lines of a 3×3 board, as [row, col] squares. */
+export const LINES3: [number, number][][] = [
+  ...[0, 1, 2].map((r) => [0, 1, 2].map((c) => [r, c] as [number, number])),
+  ...[0, 1, 2].map((c) => [0, 1, 2].map((r) => [r, c] as [number, number])),
+  [[0, 0], [1, 1], [2, 2]],
+  [[0, 2], [1, 1], [2, 0]],
+];
+const TTT_SET = { pos: [1, 2, 3], neg: [-1, -2, -3] };
+type TttBoard = (number | null)[][];
+const tttBoard = (spec: Extract<PuzzleSpec, { type: 'ttt' }>, cells: Cells): TttBoard =>
+  spec.board.map((row, r) => row.map((v, c) => intOf(v) ?? intOf(cells[key(r, c)])));
+/** Can `who` place one number from their set on `b` and finish a line of three whose sum is 0? */
+const tttCanWin = (b: TttBoard, who: 'pos' | 'neg'): boolean => {
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 3; c++) {
+      if (b[r][c] !== null) continue;
+      for (const v of TTT_SET[who]) {
+        const nb = b.map((row) => row.slice());
+        nb[r][c] = v;
+        if (tttWon(nb, r, c)) return true;
+      }
+    }
+  return false;
+};
+/** Does the number just placed at (r, c) finish a full line that sums to 0? */
+const tttWon = (b: TttBoard, r: number, c: number): boolean =>
+  LINES3.some((ln) => ln.some(([a, d]) => a === r && d === c) && ln.every(([a, d]) => b[a][d] !== null) && ln.reduce((t, [a, d]) => t + (b[a][d] as number), 0) === 0);
+
 const around = (r: number, c: number, rows: number, cols: number, diag = true) => {
   const out: [number, number][] = [];
   for (let dr = -1; dr <= 1; dr++)
@@ -166,6 +213,15 @@ export function editableCells(spec: PuzzleSpec): string[] {
     }
     case 'maze':
       return spec.nums.flatMap((row, r) => row.map((_, c) => key(r, c)));
+    case 'hexpath':
+      return spec.hexes.map((_, i) => String(i));
+    case 'sumsq':
+    case 'crossnum':
+      return [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => key(r, c))).filter((k) => !spec.givens[k]);
+    case 'magic':
+      return [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => key(r, c)));
+    case 'ttt':
+      return spec.board.flatMap((row, r) => row.flatMap((v, c) => (v === '' ? [key(r, c)] : [])));
   }
 }
 
@@ -289,6 +345,62 @@ function ruleErrors(spec: PuzzleSpec, cells: Cells): string[] {
       if (step[0] === 0) errs.push('the path does not count');
       for (let i = 2; i < ks.length; i++) if (!fracEq(fracSub(fracOf(val(ks[i])!), fracOf(val(ks[i - 1])!)), step)) errs.push(`step ${i + 1} is not the same skip`);
     }
+  } else if (spec.type === 'hexpath') {
+    const n = spec.hexes.length;
+    const steps = Object.entries(cells).filter(([k, v]) => /^\d+$/.test(k) && Number(k) < n && /^\d+$/.test((v ?? '').trim())).sort((a, b) => Number(a[1]) - Number(b[1]));
+    if (steps.length !== n) errs.push(`${n - steps.length} hexagons are not on the path`);
+    if (steps.some(([, v], i) => Number(v) !== i + 1)) errs.push('the path skips or repeats a step');
+    for (let i = 1; i < steps.length; i++) if (!hexNeighbours(spec.hexes, Number(steps[i - 1][0])).includes(Number(steps[i][0]))) errs.push(`step ${i + 1} jumps to a hexagon that does not touch`);
+    const want = spec.vals.map((v, i) => [Number(v), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    if (steps.some(([k], i) => Number(k) !== want[i])) errs.push('the numbers are not in order from least to greatest');
+  } else if (spec.type === 'sumsq') {
+    const b = board(spec, cells);
+    const v = [0, 1, 2].map((r) => [0, 1, 2].map((c) => intOf(b[key(r, c)])));
+    const flat = v.flat();
+    if (flat.some((x) => x === null)) { errs.push(`${flat.filter((x) => x === null).length} squares are empty`); return errs; }
+    const abs = flat.map((x) => Math.abs(x as number)).sort((a, c) => a - c).join(',');
+    if (abs !== Array.from({ length: 9 }, (_, i) => i + 1).join(',')) errs.push('the digits 1 to 9 must each be used once');
+    v.forEach((row, r) => { if (row.reduce<number>((t, x) => t + (x as number), 0) !== spec.rows[r]) errs.push(`row ${r + 1} does not add to ${spec.rows[r]}`); });
+    [0, 1, 2].forEach((c) => { if (v.reduce<number>((t, row) => t + (row[c] as number), 0) !== spec.cols[c]) errs.push(`column ${c + 1} does not add to ${spec.cols[c]}`); });
+  } else if (spec.type === 'crossnum') {
+    const b = board(spec, cells);
+    const n = (r: number, c: number) => intOf(b[key(r, c)]);
+    const ok = (x: number | null, op: string, y: number | null, z: number | null) => x !== null && y !== null && z !== null && (op === '+' ? x + y : x - y) === z;
+    const empty = [0, 1, 2].flatMap((r) => [0, 1, 2].filter((c) => n(r, c) === null)).length;
+    if (empty) errs.push(`${empty} squares are empty`);
+    [0, 1, 2].forEach((r) => { if (!ok(n(r, 0), spec.rowOps[r], n(r, 1), n(r, 2))) errs.push(`row ${r + 1} is not true`); });
+    [0, 1, 2].forEach((c) => { if (!ok(n(0, c), spec.colOps[c], n(1, c), n(2, c))) errs.push(`column ${c + 1} is not true`); });
+  } else if (spec.type === 'magic') {
+    const v = [0, 1, 2].map((r) => [0, 1, 2].map((c) => intOf(cells[key(r, c)])));
+    const flat = v.flat();
+    if (flat.some((x) => x === null)) { errs.push(`${flat.filter((x) => x === null).length} squares are empty`); return errs; }
+    if ([...(flat as number[])].sort((a, c) => a - c).join() !== [...spec.nums].sort((a, c) => a - c).join()) errs.push('each number must be used exactly once');
+    LINES3.forEach((ln, i) => { if (ln.reduce((t, [r, c]) => t + (v[r][c] as number), 0) !== spec.target) errs.push(`line ${i + 1} does not add to ${spec.target}`); });
+  } else if (spec.type === 'ttt') {
+    const mine = TTT_SET[spec.mover], theirs = spec.mover === 'pos' ? 'neg' : 'pos';
+    const placed = editableCells(spec).filter((k) => (cells[k] ?? '').trim() !== '');
+    if (placed.length !== 1) return [`${placed.length} numbers placed, should be exactly one`];
+    const [r, c] = unkey(placed[0]);
+    const val = intOf(cells[placed[0]]);
+    if (val === null || !mine.includes(val)) return [`${cells[placed[0]]} is not one of ${mine.join(', ')}`];
+    const b = tttBoard(spec, cells);
+    if (spec.goal === 'win') { if (!tttWon(b, r, c)) errs.push('that does not make a line that adds to 0'); }
+    else if (spec.goal === 'block') { if (tttCanWin(b, theirs)) errs.push('the other player can still win next turn'); }
+    else {
+      // trap: the mover must not already lose, and whatever the other player does, the mover can win after it
+      let replies = 0;
+      for (let rr = 0; rr < 3; rr++) for (let cc = 0; cc < 3; cc++) {
+        if (b[rr][cc] !== null) continue;
+        for (const w of TTT_SET[theirs]) {
+          replies++;
+          const nb = b.map((row) => row.slice());
+          nb[rr][cc] = w;
+          if (tttWon(nb, rr, cc)) errs.push('the other player could win right away');
+          else if (!tttCanWin(nb, spec.mover)) errs.push(`if the other player places ${w} at row ${rr + 1}, column ${cc + 1}, you cannot win next`);
+        }
+      }
+      if (!replies) errs.push('the board is full');
+    }
   }
   return errs;
 }
@@ -296,7 +408,7 @@ function ruleErrors(spec: PuzzleSpec, cells: Cells): string[] {
 const norm = (v: string | undefined) => (v ?? '').trim().toUpperCase();
 
 /** Puzzles with more than one correct picture (or where the rule is the answer): the rules decide. */
-const RULE_CHECKED: PuzzleSpec['type'][] = ['blobs', 'pyramid', 'sieve', 'sumlink', 'constellation', 'maze'];
+const RULE_CHECKED: PuzzleSpec['type'][] = ['blobs', 'pyramid', 'sieve', 'sumlink', 'constellation', 'maze', 'hexpath', 'sumsq', 'crossnum', 'magic', 'ttt'];
 
 /**
  * Is the kid's board right? Sudoku-like puzzles compare the asked cells (or every open cell) with the
@@ -366,6 +478,50 @@ export function conflicts(spec: PuzzleSpec, cells: Cells): Set<string> {
     return bad;
   }
   if (spec.type === 'sieve' || spec.type === 'sumlink' || spec.type === 'maze') return bad; // the sums and the skips are the puzzle
+  if (spec.type === 'hexpath') {
+    // only the touching rule (which hexagon is next is the puzzle)
+    const steps = Object.entries(cells).filter(([k, v]) => /^\d+$/.test(k) && Number(k) < spec.hexes.length && /^\d+$/.test((v ?? '').trim())).sort((a, b) => Number(a[1]) - Number(b[1]));
+    for (let i = 1; i < steps.length; i++) if (!hexNeighbours(spec.hexes, Number(steps[i - 1][0])).includes(Number(steps[i][0]))) bad.add(steps[i][0]);
+    return bad;
+  }
+  if (spec.type === 'sumsq' || spec.type === 'magic') {
+    const b = spec.type === 'sumsq' ? board(spec, cells) : cells;
+    const val = (r: number, c: number) => intOf(b[key(r, c)]);
+    const all = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => [r, c] as [number, number])).filter(([r, c]) => val(r, c) !== null);
+    if (spec.type === 'sumsq') {
+      const seen = new Map<number, string[]>();
+      for (const [r, c] of all) { const a = Math.abs(val(r, c)!); if (a < 1 || a > 9) bad.add(key(r, c)); else seen.set(a, [...(seen.get(a) ?? []), key(r, c)]); }
+      for (const ks of seen.values()) if (ks.length > 1) ks.forEach((k) => bad.add(k));
+      const total = (ln: [number, number][]) => ln.every(([r, c]) => val(r, c) !== null) ? ln.reduce((t, [r, c]) => t + val(r, c)!, 0) : null;
+      [0, 1, 2].forEach((i) => {
+        const rl = [0, 1, 2].map((c) => [i, c] as [number, number]), cl = [0, 1, 2].map((r) => [r, i] as [number, number]);
+        if (total(rl) !== null && total(rl) !== spec.rows[i]) rl.forEach(([r, c]) => bad.add(key(r, c)));
+        if (total(cl) !== null && total(cl) !== spec.cols[i]) cl.forEach(([r, c]) => bad.add(key(r, c)));
+      });
+    } else {
+      const seen = new Map<number, string[]>();
+      for (const [r, c] of all) seen.set(val(r, c)!, [...(seen.get(val(r, c)!) ?? []), key(r, c)]);
+      for (const [v, ks] of seen) if (ks.length > 1 || !spec.nums.includes(v)) ks.forEach((k) => bad.add(k));
+      for (const ln of LINES3) if (ln.every(([r, c]) => val(r, c) !== null) && ln.reduce((t, [r, c]) => t + val(r, c)!, 0) !== spec.target) ln.forEach(([r, c]) => bad.add(key(r, c)));
+    }
+    return bad;
+  }
+  if (spec.type === 'crossnum') {
+    const b = board(spec, cells);
+    const n = (r: number, c: number) => intOf(b[key(r, c)]);
+    const eq = (a: [number, number], op: string, m: [number, number], z: [number, number]) => {
+      const [x, y, t] = [n(...a), n(...m), n(...z)];
+      if (x === null || y === null || t === null) return;
+      if ((op === '+' ? x + y : x - y) !== t) [a, m, z].forEach(([r, c]) => bad.add(key(r, c)));
+    };
+    [0, 1, 2].forEach((i) => { eq([i, 0], spec.rowOps[i], [i, 1], [i, 2]); eq([0, i], spec.colOps[i], [1, i], [2, i]); });
+    return bad;
+  }
+  if (spec.type === 'ttt') {
+    const placed = editableCells(spec).filter((k) => (cells[k] ?? '').trim() !== '');
+    if (placed.length > 1) placed.forEach((k) => bad.add(k)); // only one number goes on the board
+    return bad;
+  }
   if (spec.type === 'constellation') {
     // only the drawing rules: lines that cross, or a line through another dot
     const lines = starLines(cells).filter(([i, j]) => spec.dots[i] && spec.dots[j]);
@@ -542,6 +698,30 @@ export function describePuzzle(spec: PuzzleSpec, cells: Cells): string {
     return `Hive (each hexagon holds the smallest number that does not appear in any hexagon it touches). Hexagons (row, position: value): ${spec.hexes.map(([r, x], i) => `(${r},${x}: ${cell(String(i))})`).join(' ')}`;
   }
   if (spec.type === 'logicgrid' || spec.type === 'sieve') return '';
+  if (spec.type === 'hexpath') {
+    const path = Object.entries(cells).filter(([k, v]) => /^\d+$/.test(k) && /^\d+$/.test((v ?? '').trim())).sort((a, b) => Number(a[1]) - Number(b[1])).map(([k]) => spec.vals[Number(k)]).filter(Boolean);
+    return `Integer Path Puzzle: trace a path through every hexagon, moving between touching hexagons, visiting the numbers in order from least to greatest. The numbers: ${spec.vals.join(', ')}.\nThe child's path so far: ${path.join(' → ') || 'none yet'}`;
+  }
+  if (spec.type === 'sumsq') {
+    const g = [0, 1, 2].map((r) => [0, 1, 2].map((c) => cell(key(r, c))).join(' ')).join('\n');
+    return `Sum Square: put the digits 1 to 9 in the grid, each once, some of them negative, so every row and column adds to the number beside / above it. Row sums (top to bottom): ${spec.rows.join(', ')}. Column sums (left to right): ${spec.cols.join(', ')}.\nThe child's grid (. = empty):\n${g}`;
+  }
+  if (spec.type === 'crossnum') {
+    const g = [0, 1, 2].map((r) => `${cell(key(r, 0))} ${spec.rowOps[r]} ${cell(key(r, 1))} = ${cell(key(r, 2))}`).join('\n');
+    const cols = [0, 1, 2].map((c) => `${cell(key(0, c))} ${spec.colOps[c]} ${cell(key(1, c))} = ${cell(key(2, c))}`).join('\n');
+    return `Cross-Number puzzle: fill in the missing numbers so all six equations are true.\nRows:\n${g}\nColumns:\n${cols}\n(. = empty)`;
+  }
+  if (spec.type === 'magic') {
+    const g = [0, 1, 2].map((r) => [0, 1, 2].map((c) => (cells[key(r, c)] ?? '').trim() || '.').join(' ')).join('\n');
+    return `Magic Square: use each of ${[...spec.nums].sort((a, b) => a - b).join(', ')} once so every row, column and diagonal adds to ${spec.target}.\nThe child's grid (. = empty):\n${g}`;
+  }
+  if (spec.type === 'ttt') {
+    const rows = spec.board.map((row, r) => row.map((v, c) => v || (cells[key(r, c)] ?? '').trim() || '.').join(' ')).join('\n');
+    const goal = spec.goal === 'win' ? 'place one number to make a line of three whose sum is 0 (a winning move)'
+      : spec.goal === 'block' ? 'place one number so the other player cannot make a line that adds to 0 on their next turn'
+      : 'place one number so that, whatever the other player does next, you can make a line that adds to 0 on your following turn';
+    return `Integer-Tac-Toe (players take turns placing integers; the winner makes a row, column or diagonal of three integers whose sum is 0). The child places ${spec.mover === 'pos' ? '1, 2 or 3' : '-1, -2 or -3'} and must ${goal}.\nBoard (. = empty):\n${rows}`;
+  }
   if (spec.type === 'sumlink') {
     const paths = [...linkPaths(cells).values()].filter((ks) => ks.length >= 2 && spec.nums[ks[0]] && spec.nums[ks[ks.length - 1]]).map((ks) => `${spec.nums[ks[0]]} with ${spec.nums[ks[ks.length - 1]]}`);
     return `Fraction-Sum Link puzzle, target sum ${spec.target}: connect pairs of numbers that add up to the target with paths through empty squares (up, down, left, right; paths may not cross or share a square). Numbers on the ${spec.rows}×${spec.cols} grid: ${Object.values(spec.nums).join(', ')}.\nPairs the child has connected so far: ${paths.join('; ') || 'none yet'}`;
