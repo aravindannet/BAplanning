@@ -21,11 +21,15 @@ What the kid sees:
   - A wrong answer keeps the kid on the problem. From the 2nd wrong answer, the kid first gets **the book's own printed hint** (for ★ problems), then **AI hints** (questions about the idea, never the step or the answer).
   - Hints already given stay with the problem until it is solved. Reopening the window shows the latest one, older ones sit behind "Earlier hints (n)", and the Rough note has a 💡 Hint button that shows the latest.
   - **Lives row** in the problem header: 2 cartoon hearts (each wrong answer breaks one) and 3 bulbs (each hint lights one). Counts come from the server (`attempts`, `hints`), so they survive reopening; hidden on solved problems. No tooltip (the user asked for none).
+  - **Keys:** Enter checks the answer; once it is right, the next Enter opens the next problem (or closes on the card's last one). Not in a written explanation (new line), the Rough note, or under a passcode window. The cursor starts in the answer box and returns there after a wrong answer (iPad Safari may refuse programmatic focus; the pad types into the box anyway). Right-click is off in the problem window.
   - **Number pad:** typed number answers use an on-screen pad (digits ⌫, plus only the symbol keys the answer needs: `, × ^ ÷ = & / . −`), not the iPad keyboard (`inputMode="none"`; a real keyboard still types). Answers with letters keep the keyboard.
   - **Fraction answers:** when the only pad symbol is `/` (a fraction or mixed number), the answer is three boxes: whole, top, bottom (`isFracPad`, `fracText` in `src/pad.ts`). The kid taps a box and types digits; the pad has no space key, so mixed numbers could not be typed before.
   - **Stacked fractions:** every "3/4" and "2 3/4" in prompts, hints, solutions, answers, choice buttons and boards is drawn the book's way (`MathText` / `Frac` in `src/components/MathText.tsx`). Copying stacked fractions gives plain "2 3/4" (`copyPlainFractions`).
 - **Order rules:** within a chapter every card is a step: Guide → Online practice → Book practice, then the next box's cards (Enrichment and Extra boxes too). A card that isn't done is locked (checkbox, button, Learn and problems) until every earlier card of that chapter is ticked; done cards are never locked and nothing is unticked automatically. Chapters never block each other. Book practice must be tapped "Mark as done" to open the next card. Inside an open card: Learn first, then problems one at a time; dashed (optional) problems never block anything. The rule is `stepLocks()` in `_gate.ts`, used by browser and server.
 - **Grown-up look (Unlock / Lock):** a locked card has **🔓 Unlock**: with the parent passcode it opens the card's problems and Learn **for looking only** (`peek: true` on `/api/progress`, stored in `progress.peeks` with an end time). It changes no ticks and not the order rules: the card can't be ticked, answers are refused (the problem GET returns `peek: true`, Check is disabled). It locks again by itself after 10 minutes (`PEEK_MS`) or with **🔒 Lock** (`peek: false`, no passcode).
+  - The icon is small and faint at the top right of the card body (the user wants it unobtrusive); open cards have none. A peeked card gets a dashed gold outline and its button reads "👀 Grown-up look · still locked".
+  - The locks are computed in the browser from the ticks (`stepLocks` is shared with the server), and every tick, untick, chapter action, reset and look reloads the chapter's problem locks, so coins open without a page reload.
+  - Going live with the step locks (Dec 2026) could lock the kid's existing work behind earlier unticked cards; the fix is to tick those earlier cards.
 - **Stars:** 3, 2, or 1 star per problem, from the number of wrong answers.
 - **Solved problems:** opening one shows its history: every try, wrong answers, hints (book or AI), the answer, the solution, the final board, and the rough work.
 - **📝 Rough note:** every problem window flips to a grid page for Apple Pencil scratch work. It is auto-saved on the device and to the server, and never deleted.
@@ -33,7 +37,7 @@ What the kid sees:
   - Scrolling: two fingers (before any pencil use, one finger draws); one finger once a pencil has been used (palm rejection); the ▲/▼ buttons; the mouse wheel.
   - The pen starts **thick** (the user asked for it); Thin is one tap away.
 - **Text selection:** off for the app and the iPad long-press menu, so a held finger or resting pencil can't select the page. **On inside the problem window** (question, hints, answer, solution can be selected and copied; the user asked for it), but still off on its buttons, boards, number pad and header, and always off in the Rough note. Inputs and textareas are selectable.
-- **Parent passcode:** "Complete whole chapter" / "Undo all" need it, and so does ticking or unticking a **Guide** or **Online practice** task: the kid shows their work and a grown-up enters the passcode (button "👀 Show a grown-up"; the server checks it too, `needsParent()` in `src/types.ts`). Book practice is ticked by the kid once its problems are solved.
+- **Parent passcode:** every passcode window (`ConfirmDialog`) has the round ✕ close button and the on-screen keypad. "Complete whole chapter" / "Undo all" need it, and so does ticking or unticking a **Guide** or **Online practice** task: the kid shows their work and a grown-up enters the passcode (button "👀 Show a grown-up"; the server checks it too, `needsParent()` in `src/types.ts`). Book practice is ticked by the kid once its problems are solved.
 - **Reset (parent passcode):** "↺ Reset (grown-up)" in a problem window (once it is solved or answered wrong) resets that problem; "↺ Reset" beside a Book practice card's Problems heading resets all of that card's problems. `action: 'reset'` on `/api/problems` (server checks the passcode) **deletes** the `problem_state` docs: solved mark, stars, hearts, hints, daily hint count and the whole history of tries (the user asked for the history to be wiped; it can't be recovered). Rough notes and Learn are kept. The card's tick comes off (for a single problem only if a solved required one reopens), and the box's email can be sent again.
 - **Sounds and music** (`src/sound.ts`, Web Audio): every kind of action has its own sound and the same action always the same one: click (buttons), a low "thock" (pad keys and board cells), pop / pop-down (windows), flip (Rough note), correct, wrong (also a wrong passcode), hint, done, undo, box and chapter fanfares. Background music is a playlist of 4 CC0 tracks by Juhani Junkala (`public/music/`, credits in `CREDITS.txt`), soft under the effects. It starts on the first tap (iPad rule), stops when the app is hidden or the tab closes, follows the iPad volume and silent mode. The 🎵 button in the chapter banner turns **only the music** off (remembered per device, `localStorage ba.music`); clicks keep playing.
 - **Home screen:** the app can be added to the iPad home screen with its own icon (`public/icon.svg`).
@@ -63,7 +67,7 @@ src/
   styles.css                  all styles (cartoon theme: navy outlines, gold, cream)
 netlify/functions/
   problems.ts      GET coverage / one problem / review; POST answer check, Learn done, parent reset
-  progress.ts      task / chapter ticks (chapter actions need the parent passcode)
+  progress.ts      task / chapter ticks (chapter actions need the parent passcode), step-lock check, grown-up look (`peek`)
   problem-image.ts question and Learn pictures (solution pictures only once solved)
   scratch.ts       rough-note pages (GET / PUT)
   _mongo.ts        MongoClient + withMongo() wrapper + collection types
@@ -237,7 +241,7 @@ The user scans the practice pages, the solution pages, and the "Hints to Selecte
    ```
    `load-problems` keeps existing images on reload. A problem with `hideScan: true` (a board that replaces the scanned question picture, e.g. the Ch 5 Division Pyramids) has its question picture cleared.
    - Make the book's puzzles interactive, never "type what you would circle": "circle all…" → `choices` + `multi`; "circle the one…" / "circle one" → `choices`; pyramids, grids → a puzzle board.
-7. **Test** (§8), then let the user try it locally with `UNLOCK_ALL=1`.
+7. **Test** (§8), then let the user try it locally with `UNLOCK_ALL=1` (set it to `0` to see the step locks).
 8. **Go live only when the user says so.** Production needs a temporary connection from firecall (run in
    FinancialPlanner: `node --env-file=../BAplanning/.env.prodread.local scripts/firecall.mjs --project
    beastacademy-prod --db beastacademy`). With that string set as `MONGODB_URI` in the shell, run the same
@@ -259,6 +263,8 @@ The user scans the practice pages, the solution pages, and the "Hints to Selecte
   - hints: two wrong tries on a ★ problem (hints start on the 2nd), close and reopen, the hint is still there; a third try shows "Earlier hints (1)"
   - number pad: solve by tapping pad keys only (plain number, list, factor pairs, prime factorization, equation, multi-part); word answers still get a text box
   - sounds: open pages with **`?mute`** (localhost only: silent engine, so tests never play through the Mac's speakers). `window.__sounds` logs every sound name; `window.__audio()` gives `{state, musicOn, playing, track}`; `window.__audioEnd()` jumps to the end of a track
+- **Keep test runs small** (the user asked): run unit tests, the build, and one quick browser check of the feature changed. Full sweeps (every box, every problem window) only when layout changes widely.
+- **The user tests on the same dev DB at the same time:** only touch data of a chapter/card they haven't used (check first), restore exactly what you changed, and don't treat their new ticks as your leftovers.
 - **Afterwards**, clear test progress and notes from the dev DB, stop the dev server, and check that no MongoDB sockets are left open:
   `lsof -i -nP | grep ':27017' | grep -c ESTABLISHED`
 
@@ -277,6 +283,8 @@ The user scans the practice pages, the solution pages, and the "Hints to Selecte
 - **iPad audio:** iOS keeps a page that plays audio alive in the background, so music must be stopped on `visibilitychange` (hidden) and the engine closed on `pagehide`. Web Audio and the music `<audio>` element (routed through `createMediaElementSource`) only start after a tap. In development, Vite hot reload kept an old copy of `sound.ts` playing; `import.meta.hot.dispose` stops it.
 - **StrictMode runs effects twice in development:** window pop/pop-down sounds are deferred one tick so a mount-unmount-mount pair cancels out; one-shot sounds (fanfares) use a ref guard.
 - **The problem window must not scroll:** it measures itself and steps `--ps` from 1 down to 0.55. Re-fit is triggered by content changes and by image `onLoad`. New UI inside it should size with `calc(… * var(--ps))`.
+- **SVG ids must be unique in the page:** icons once all used `id="starGold"`; Safari resolves `url(#id)` to the first match, and when that copy was hidden the stars were drawn black. Icons now prefix ids with `useSvgId()` (`icons.tsx`). Do the same for any new SVG gradient or clip path.
+- **Boxes re-fit when web fonts load:** the first fit ran before Roboto arrived, so the first box after a page load could overflow. `BoxView` re-fits on `document.fonts` `loadingdone` / `ready`.
 - **Home-screen web apps:** iPad home-screen icons must be PNG (`apple-touch-icon.png`), rendered from `public/icon.svg` with `@napi-rs/canvas`. A home-screen app has separate storage from Safari, so it asks for the PIN once.
 - **The dev server sometimes dies** when the shell resets. Restart it with `(nohup npx netlify dev --port 8888 > /tmp/ba-dev.log 2>&1 &)`.
 - **Netlify secrets can't be read back:** `netlify env:get` prints "No value set" for secret variables (APP_PIN, CHAPTER_PASSCODE, ANTHROPIC_API_KEY), though the live site has them. Without `ANTHROPIC_API_KEY` in `.env.local`, local hints are the fixed `FALLBACK_HINT` ("…Check the Guide page…"), not AI hints. The user adds secrets to `.env.local` by hand.
