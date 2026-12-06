@@ -9,6 +9,7 @@ import { EMPTY_FRAC, applyKey, fracText, isFracPad, type FracBoxes } from '../pa
 import { MathText, copyPlainFractions } from './MathText';
 import { play, useWindowSound } from '../sound';
 import { RoughNote, RoughThumb } from './RoughNote';
+import { useSwipeToClose } from '../swipeClose';
 import type { Cells } from '../../netlify/functions/_puzzle';
 
 interface Props {
@@ -88,6 +89,7 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
   // The problem must fit on screen without scrolling: step the size down until it does (the solution
   // panel, once opened, may scroll). Re-fit when the content or the window changes.
   const dlg = useRef<HTMLDivElement>(null);
+  useSwipeToClose(dlg, onClose); // phones: pull the window down to close it
   const [fit, setFit] = useState(0);
   const [fitEpoch, setFitEpoch] = useState(0);
   // rough-note page: the window flips over like a card

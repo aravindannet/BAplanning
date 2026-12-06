@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSwipeToClose } from '../swipeClose';
 import { learnImageUrl, markLearned } from '../api';
 import { play, useWindowSound } from '../sound';
 
@@ -25,9 +26,11 @@ export function LearnDialog({ level, chapter, pages, taskId, alreadyLearned, onL
     }
     onClose();
   };
+  const dlg = useRef<HTMLDivElement>(null);
+  useSwipeToClose(dlg, onClose);
   return (
     <div className="overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Learn">
-      <div className="dialog learn" onClick={(e) => e.stopPropagation()}>
+      <div ref={dlg} className="dialog learn" onClick={(e) => e.stopPropagation()}>
         <button className="x-close" aria-label="Close" onClick={onClose}>{'✕'}</button>
         <div className="problem-head">
           <span className="learn-title">📖 Learn</span>

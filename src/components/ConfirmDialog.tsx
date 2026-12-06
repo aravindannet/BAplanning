@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSwipeToClose } from '../swipeClose';
 import { useWindowSound } from '../sound';
 import { NumberPad } from './NumberPad';
 
@@ -17,6 +18,8 @@ interface Props {
 export function ConfirmDialog({ title, body, confirmLabel, danger, passcode, error, busy, onConfirm, onCancel }: Props) {
   const [code, setCode] = useState('');
   useWindowSound();
+  const dlg = useRef<HTMLFormElement>(null);
+  useSwipeToClose(dlg, onCancel);
   useEffect(() => {
     if (error) setCode(''); // a wrong passcode clears the box for another try
   }, [error]);
@@ -25,7 +28,7 @@ export function ConfirmDialog({ title, body, confirmLabel, danger, passcode, err
   };
   return (
     <div className="overlay" onClick={onCancel} role="alertdialog" aria-modal="true" aria-label={title}>
-      <form className="dialog confirm" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <form ref={dlg} className="dialog confirm" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <button className="x-close" type="button" aria-label="Close" onClick={onCancel}>{'✕'}</button>
         <h2>{title}</h2>
         <p className="what">{body}</p>

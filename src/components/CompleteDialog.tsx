@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { play, useWindowSound } from '../sound';
+import { useSwipeToClose } from '../swipeClose';
 import type { Box } from '../types';
 import { Beast, Star } from './icons';
 
@@ -60,10 +61,12 @@ export function CompleteDialog({ box, chapterNo, chapterTitle, emailed, next, on
     play(whole ? 'chapter' : 'box');
   }, [whole]);
   useWindowSound(undefined, { open: false });
+  const dlg = useRef<HTMLDivElement>(null);
+  useSwipeToClose(dlg, onClose);
   return (
     <div className="overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={whole ? 'Chapter complete' : 'Box complete'}>
       <Confetti />
-      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+      <div ref={dlg} className="dialog" onClick={(e) => e.stopPropagation()}>
         <Beast className="dlg-beast" />
         <div className="stars" aria-hidden="true"><Star size={58} /><Star size={76} /><Star size={58} /></div>
         <h2>{whole ? 'Chapter complete!' : 'Box complete!'}</h2>
