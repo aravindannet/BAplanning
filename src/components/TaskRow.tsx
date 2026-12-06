@@ -1,6 +1,8 @@
 import { needsParent, type Task } from '../types';
 import type { LockReason } from '../../netlify/functions/_gate';
 import { PageIcon, ProblemBadge, Stars } from './icons';
+import { guideLink, lessonLinks, type BaOnline } from '../baLinks';
+import baOnline from '../data/ba-online.json';
 
 export const LABEL = { guide: 'Read the Guide', online: 'Online practice', practice: 'Book practice' } as const;
 
@@ -33,6 +35,14 @@ export function TaskRow({ task, index, done, onToggle, available, solved, onOpen
   const parent = needsParent(task.type); // a grown-up checks this one off with the passcode
   // something to reset: a problem of this card has been solved or answered wrong
   const used = task.type === 'practice' && Boolean(task.problems?.some((p) => solved?.has(p.n) || tried?.has(p.n)));
+  // links to Beast Academy Online (new Safari tab, already logged in there); closed while the card waits its turn
+  const lessons = lessonLinks(baOnline as unknown as BaOnline, task);
+  const guide = guideLink(task);
+  const baLink = (url: string, label: string, key?: string) => cardWhy
+    ? <span key={key} className="tip-wrap" data-tip={`🔒 ${cardWhy}`}><span className="ba-link off" aria-disabled="true">{label}</span></span>
+    // one named tab: the first tap opens it, later taps load into the same tab. No rel="noopener": it puts the
+    // tab in its own group, so the name isn't found and every tap would open another tab.
+    : <a key={key} className="ba-link" href={url} target="ba-online">{label} <span aria-hidden="true">↗</span></a>;
   return (
     <div className={`task ${task.type}${done ? ' done' : ''}${stepWhy ? (look ? ' peeking' : ' waiting') : ''}`}>
       <div className="task-banner">
@@ -54,7 +64,9 @@ export function TaskRow({ task, index, done, onToggle, available, solved, onOpen
           <div className="task-main">
             {task.pages
               ? `${task.book ? `Book ${task.book} · ` : ''}${task.pages.length > 1 ? 'pages' : 'page'}`
-              : (task.text ?? task.raw)}
+              : lessons.length > 0
+                ? <span className="ba-links">{lessons.map((l) => baLink(l.url, `▶ ${l.name}`, l.name))}</span>
+                : (task.text ?? task.raw)}
           </div>
           {look
             ? onLock && <button type="button" className="lock-btn" aria-label="Lock this card again" onClick={onLock}>🔒</button>
@@ -68,6 +80,7 @@ export function TaskRow({ task, index, done, onToggle, available, solved, onOpen
           </div>
         )}
         {task.topic && <div className="topic">Topic: {task.topic}</div>}
+        {guide && <span className="ba-links">{baLink(guide, '📚 Open the Guide')}</span>}
         {task.problems && task.problems.length > 0 && (
           <>
             <div className="problems-label">Problems{hasOptional ? ' · dashed = optional' : ''}{task.problems.some((p) => available?.has(p.n)) ? ' · solve them in order' : ''}

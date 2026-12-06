@@ -665,3 +665,9 @@ textarea.explain { flex: 1; font: 500 20px/1.4 var(--sans); padding: 12px 14px; 
 .lock-btn { margin-left: auto; align-self: flex-start; flex: none; background: none; border: 0; padding: 2px; font-size: calc(15px * var(--s)); line-height: 1; opacity: .45; }
 .lock-btn:hover { opacity: .9; }
 .task.peeking { outline: 3px dashed var(--gold-dk); outline-offset: -3px; }
+
+/* Links to Beast Academy Online (lessons and the Guide library); they open in a new Safari tab */
+.ba-links { display: flex; flex-wrap: wrap; gap: calc(8px * var(--s)); align-self: flex-start; }
+.ba-link { display: inline-flex; align-items: center; gap: 4px; background: var(--yellow); color: var(--navy); border: 2px solid var(--navy); border-radius: 999px; padding: calc(5px * var(--s)) calc(13px * var(--s)); font: 700 calc(18px * var(--s)) var(--slab); text-decoration: none; line-height: 1.2; box-shadow: 0 2px 0 rgba(0, 0, 0, .25); transition: transform .12s; }
+.ba-link:active { transform: scale(.94); }
+.ba-link.off { background: #eee; border-color: #999; color: #777; box-shadow: none; }
