@@ -44,7 +44,7 @@ export function TaskRow({ task, index, done, onToggle, available, solved, onOpen
     // tab in its own group, so the name isn't found and every tap would open another tab.
     : <a key={key} className="ba-link" href={url} target="ba-online">{label} <span aria-hidden="true">↗</span></a>;
   return (
-    <div className={`task ${task.type}${done ? ' done' : ''}${stepWhy ? (look ? ' peeking' : ' waiting') : ''}`}>
+    <div className={`task ${task.type}${done ? ' done' : ''}${stepWhy ? (look ? ' peeking' : ' waiting') : ''}`} style={task.type === 'guide' && task.book ? { ['--book' as string]: `"${task.book}"` } : undefined}>
       <div className="task-banner">
         <span className="task-num">{index + 1}</span>
         <span className="task-label">{LABEL[task.type]}</span>
@@ -103,6 +103,8 @@ export function TaskRow({ task, index, done, onToggle, available, solved, onOpen
             </div>
           </>
         )}
+        {/* a cartoon drawing that fills whatever space is left above the button (shrinks to nothing when full) */}
+        <div className="task-art" aria-hidden="true" />
         <span className="tip-wrap block" data-tip={tipText}><button className={`mark${locked ? ' locked' : ''}`} aria-pressed={done} disabled={locked} onClick={onToggle}>
           {done ? (parent ? '✓  Checked by a grown-up' : '✓  Done!') : look ? '👀  Grown-up look · still locked' : stepWhy ? `🔒  ${stepWhy}` : locked ? `🔒  Solve ${pending} more` : parent ? '👀  Show a grown-up' : '☐  Mark as done'}
         </button></span>

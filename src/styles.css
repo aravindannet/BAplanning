@@ -113,7 +113,7 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 
 /* ---------- the paper card (one box) ---------- */
 .paper { --s: 1; flex: 1; min-height: 0; overflow: hidden; background: #fff; border: 2px solid var(--green); border-radius: 20px; box-shadow: 0 0 0 7px #fff, 0 8px 14px 7px rgba(0, 0, 0, .25); margin: 7px; padding: calc(18px * var(--s)) calc(24px * var(--s)) calc(20px * var(--s)); display: flex; flex-direction: column; gap: calc(12px * var(--s)); animation: box-in .45s cubic-bezier(.2, .9, .3, 1.2); }
-.paper.d1 { --s: .9; } .paper.d2 { --s: .8; } .paper.d3 { --s: .7; } .paper.d4 { --s: .62; } .paper.d5 { --s: .55; }
+.paper.d1 { --s: .9; } .paper.d2 { --s: .8; } .paper.d3 { --s: .7; } .paper.d4 { --s: .62; } .paper.d5 { --s: .55; } .paper.d6 { --s: .49; } .paper.d7 { --s: .44; }
 .box-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px calc(14px * var(--s)); }
 .box-count { background: var(--blue); color: #fff; font-size: calc(13px * var(--s)); font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 5px 12px; border-radius: 12px; }
 .box-head h2 { font: 700 calc(34px * var(--s)) var(--slab); }
@@ -671,3 +671,360 @@ textarea.explain { flex: 1; font: 500 20px/1.4 var(--sans); padding: 12px 14px; 
 .ba-link { display: inline-flex; align-items: center; gap: 4px; background: var(--yellow); color: var(--navy); border: 2px solid var(--navy); border-radius: 999px; padding: calc(5px * var(--s)) calc(13px * var(--s)); font: 700 calc(18px * var(--s)) var(--slab); text-decoration: none; line-height: 1.2; box-shadow: 0 2px 0 rgba(0, 0, 0, .25); transition: transform .12s; }
 .ba-link:active { transform: scale(.94); }
 .ba-link.off { background: #eee; border-color: #999; color: #777; box-shadow: none; }
+
+/* ---------- Card looks: the Guide is a hardcover book, Online practice a tablet, Book practice a spiral notebook ----------
+   Pure CSS around the same markup (no layout logic changes). Decorations are pseudo-elements with pointer-events: none. */
+.task-label::before { margin-right: .35em; font-size: 1.15em; vertical-align: -.08em; }
+.task.guide .task-label::before { content: '📖'; }
+.task.online .task-label::before { content: '💻'; }
+.task.practice .task-label::before { content: '✏️'; }
+
+/* Storybook: a bright blue hardcover with a starry pattern, a rounded spine with gold bands, the page block and
+   back cover at the edges, a chunky cream title with a round book stamp (4B), a ribbon bookmark, and the card's
+   content on a cream page pasted onto the cover. Drawn in the app's own cartoon style (navy outlines, gold, cream). */
+.task.guide {
+  --spine: calc(18px * var(--s));
+  position: relative; border: 3px solid var(--navy); border-left: 0; border-radius: 6px 16px 16px 6px; margin: 0 9px 9px 0;
+  padding: 0 calc(9px * var(--s)) calc(9px * var(--s)) calc(var(--spine) + 7px * var(--s));
+  background:
+    radial-gradient(circle, rgba(255, 246, 200, .5) 0 1.2px, transparent 1.8px) 0 0 / calc(26px * var(--s)) calc(26px * var(--s)),
+    radial-gradient(circle, rgba(255, 255, 255, .22) 0 1.6px, transparent 2.2px) calc(13px * var(--s)) calc(13px * var(--s)) / calc(26px * var(--s)) calc(26px * var(--s)),
+    radial-gradient(ellipse at 30% 0%, #5d9cff, #3a75dc 55%, #2c5fc0);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, .35),
+    2px 2px 0 #fff8e6, 3px 3px 0 #d8c8a0, 4px 4px 0 #fff8e6, 5px 5px 0 #cbb88e, 6px 6px 0 #fff8e6, 7px 7px 0 #c2ad80,
+    8px 8px 0 var(--navy), 9px 11px 10px rgba(0, 0, 0, .28);
+}
+.task.guide::before { /* the spine */
+  content: ''; position: absolute; left: 0; top: -3px; bottom: -3px; width: var(--spine); border: 3px solid var(--navy); border-right-width: 2px; border-radius: 6px 0 0 6px; pointer-events: none;
+  background:
+    linear-gradient(transparent 8%, #b8801a 8%, #ffe58a 9.2%, #f2b73d 10.6%, #b8801a 11.6%, transparent 11.6%, transparent 88.4%, #b8801a 88.4%, #f2b73d 89.4%, #ffe58a 90.8%, #b8801a 92%, transparent 92%),
+    linear-gradient(90deg, #17336f, #2d5fbf 35%, #5b8fea 52%, #2a59b5 70%, #142d63);
+}
+.task.guide::after { /* ribbon bookmark */
+  content: ''; position: absolute; top: -3px; right: calc(16px * var(--s)); width: calc(14px * var(--s)); height: calc(42px * var(--s)); z-index: 3; pointer-events: none;
+  background: linear-gradient(90deg, #b42222, #ef5757 45%, #cf3131 60%, #9c1a1a);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); filter: drop-shadow(1px 2px 0 rgba(0, 0, 0, .3));
+}
+.task.guide .task-banner { /* the title on the cover */
+  position: relative; background: transparent; gap: calc(9px * var(--s));
+  padding: calc(12px * var(--s)) calc(76px * var(--s)) calc(10px * var(--s)) calc(4px * var(--s));
+}
+.task.guide .task-label {
+  color: #fff4c2; font-size: calc(18px * var(--s)); letter-spacing: .05em; line-height: 1.1;
+  text-shadow: 2px 0 0 var(--navy), -2px 0 0 var(--navy), 0 2px 0 var(--navy), 0 -2px 0 var(--navy), 1.5px 1.5px 0 var(--navy), -1.5px -1.5px 0 var(--navy), 1.5px -1.5px 0 var(--navy), -1.5px 1.5px 0 var(--navy), 0 4px 0 var(--navy);
+}
+.task.guide .task-label::before { text-shadow: none; }
+.task.guide .task-num { background: var(--gold); color: var(--navy); border: 2.5px solid var(--navy); box-shadow: 0 2px 0 var(--navy); }
+.task.guide .task-banner::after { /* round stamp with the book, e.g. 4B */
+  content: var(--book, none); position: absolute; top: calc(6px * var(--s)); right: calc(36px * var(--s));
+  width: calc(42px * var(--s)); height: calc(42px * var(--s)); border-radius: 50%; display: grid; place-items: center;
+  font: 900 calc(16px * var(--s)) var(--slab); color: #c42d2d;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #fff4c2 75%); border: 3px solid var(--navy);
+  box-shadow: 0 0 0 calc(3px * var(--s)) #ffd84a, 0 0 0 calc(3px * var(--s) + 2.5px) var(--navy), 0 4px 0 calc(3px * var(--s)) rgba(0, 0, 0, .22); transform: rotate(-10deg);
+}
+.task.guide .task-body { /* a cream page pasted on the cover */
+  background: linear-gradient(#fffdf6, #fbf2dc); border: 3px solid var(--navy); border-radius: 12px;
+  box-shadow: inset 0 0 0 3px #fff, 0 3px 0 rgba(15, 30, 70, .35);
+}
+
+/* Tablet: a glossy black bezel inside a brushed-metal edge, camera lens, a status bar, a bright app screen
+   and a faint glass glare */
+.task.online {
+  --bezel: calc(12px * var(--s));
+  position: relative; border: var(--bezel) solid transparent; border-top-width: calc(var(--bezel) + 6px); border-bottom-width: calc(var(--bezel) + 6px); border-radius: 30px;
+  background:
+    radial-gradient(circle, rgba(63, 127, 46, .12) 1.3px, transparent 1.5px) 0 0 / calc(18px * var(--s)) calc(18px * var(--s)) padding-box,
+    linear-gradient(#f4fbef, #e3f3d9) padding-box,
+    linear-gradient(150deg, #474d55, #15181c 40%, #050608 70%, #2a2f35) border-box;
+  box-shadow: 0 0 0 2px #c3c9d0, 0 0 0 3.5px #7d848c, 0 0 0 4.5px #d9dde2, 0 9px 0 -1px #6b7179, 0 12px 14px rgba(0, 0, 0, .35);
+}
+.task.online::before { /* camera lens */
+  content: ''; position: absolute; top: calc((var(--bezel) + 6px) / -2 - 4px); left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 35%, #8fb4ff 0 12%, #1b2a4a 30%, #05070b 70%); box-shadow: 0 0 0 1.5px #2a2f36;
+}
+.task.online::after { /* glass glare */
+  content: ''; position: absolute; inset: 0; border-radius: 18px; z-index: 3; pointer-events: none;
+  background: linear-gradient(118deg, rgba(255, 255, 255, .22) 0 18%, rgba(255, 255, 255, 0) 18.5%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .07) 62.5% 74%, rgba(255, 255, 255, 0) 74.5%);
+}
+.task.online .task-banner { position: relative; background: linear-gradient(#55a63e, #3f7f2e); border-radius: 18px 18px 0 0; padding-top: calc(24px * var(--s)); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .15); }
+.task.online .task-banner::before { /* status bar: time */
+  content: '9:41'; position: absolute; left: calc(16px * var(--s)); top: calc(5px * var(--s)); font: 700 calc(12px * var(--s)) var(--sans); color: #fff; opacity: .9;
+}
+.task.online .task-banner::after { /* status bar: wifi and battery */
+  content: ''; position: absolute; right: calc(16px * var(--s)); top: calc(6px * var(--s)); width: calc(46px * var(--s)); height: calc(12px * var(--s));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='12' viewBox='0 0 46 12'%3E%3Cg fill='%231c1c1e'%3E%3Cpath d='M6 10.5 L8 8.3 A3 3 0 0 0 4 8.3 Z'/%3E%3Cpath d='M2.2 6.6 A5.6 5.6 0 0 1 9.8 6.6 L8.8 7.6 A4.2 4.2 0 0 0 3.2 7.6 Z'/%3E%3Cpath d='M0.4 4.6 A8.2 8.2 0 0 1 11.6 4.6 L10.6 5.6 A6.8 6.8 0 0 0 1.4 5.6 Z'/%3E%3Crect x='18' y='2' width='22' height='9' rx='2.5' fill='none' stroke='%23ffffff' stroke-width='1.3'/%3E%3Crect x='19.8' y='3.8' width='15' height='5.4' rx='1.2'/%3E%3Crect x='41' y='4.8' width='1.8' height='3.4' rx='.8'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; opacity: .9;
+}
+.task.online .task-body { border-radius: 0 0 18px 18px; }
+.task .mark { border-radius: 16px; } /* same rounded-rectangle button on all three cards */
+
+/* Spiral notebook: metal coils down the left edge looping into punched holes, plain paper with one red margin
+   line, a couple of sheets underneath, a curled corner, and the title on a taped-on label */
+.task.practice {
+  --ring: calc(30px * var(--s));
+  position: relative; overflow: visible; border: 1px solid #c9ced6; border-radius: 3px 12px 12px 3px; margin-left: calc(var(--ring) * .4);
+  background:
+    linear-gradient(90deg, transparent calc(var(--ring) * .95 + 4px), rgba(220, 70, 70, .4) calc(var(--ring) * .95 + 4px) calc(var(--ring) * .95 + 5.5px), transparent calc(var(--ring) * .95 + 5.5px)),
+    linear-gradient(135deg, #ffffff, #fcfcf9 60%, #f6f6f1);
+  box-shadow: 2px 1px 0 -1px #fff, 3px 2px 0 -1px #c9ced6, 5px 3px 0 -1px #fbfbf8, 6px 4px 0 -1px #c2c7cf, 3px 9px 12px rgba(0, 0, 0, .22);
+}
+.task.practice::before { /* coils and holes, sticking out past the left edge */
+  content: ''; position: absolute; top: calc(10px * var(--s)); bottom: calc(10px * var(--s)); left: calc(var(--ring) * -0.42); width: calc(var(--ring) * 1.05); z-index: 2; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='24' viewBox='0 0 40 24'%3E%3Cdefs%3E%3ClinearGradient id='m' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%235d6673'/%3E%3Cstop offset='.35' stop-color='%23f4f7fb'/%3E%3Cstop offset='.6' stop-color='%23aab3c0'/%3E%3Cstop offset='1' stop-color='%234b535e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cellipse cx='31' cy='12' rx='4' ry='4.6' fill='%231e2a3a'/%3E%3Cellipse cx='31.6' cy='12' rx='2.6' ry='3.4' fill='%2356483a' opacity='.5'/%3E%3Cpath d='M31 8.2 C18 7.6 4 6.8 3 12 C4 17.2 18 16.4 30 15.8' fill='none' stroke='%232b313a' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M31 8.2 C18 7.6 4 6.8 3 12 C4 17.2 18 16.4 30 15.8' fill='none' stroke='url(%23m)' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% calc(var(--ring) * .62) repeat-y;
+}
+.task.practice::after { /* curled bottom-right corner */
+  content: ''; position: absolute; right: -1px; bottom: -1px; width: calc(30px * var(--s)); height: calc(30px * var(--s)); pointer-events: none; border-radius: 0 0 12px 0;
+  background: linear-gradient(315deg, #fff 0 45%, #d9dde3 46%, #ffffff 62%, #eef0f3 100%);
+  box-shadow: -2px -2px 4px rgba(0, 0, 0, .12);
+}
+.task.practice .task-banner { /* the label */
+  position: relative; align-self: stretch; margin: calc(12px * var(--s)) calc(12px * var(--s)) 0 calc(var(--ring) * .95 + 14px); border-radius: 3px;
+  background: linear-gradient(#c5604a, #a9452f); box-shadow: 0 2px 3px rgba(0, 0, 0, .3); padding: calc(7px * var(--s)) calc(12px * var(--s));
+}
+.task.practice .task-banner::before, .task.practice .task-banner::after { /* masking tape */
+  content: ''; position: absolute; top: calc(-12px * var(--s)); width: calc(34px * var(--s)); height: calc(16px * var(--s)); pointer-events: none;
+  background: rgba(246, 232, 190, .82); box-shadow: 0 1px 1px rgba(0, 0, 0, .12);
+  clip-path: polygon(4% 0, 96% 6%, 100% 30%, 97% 55%, 100% 80%, 95% 100%, 3% 94%, 0 70%, 4% 45%, 0 20%);
+}
+.task.practice .task-banner::before { left: calc(-20px * var(--s)); transform: rotate(-32deg); }
+.task.practice .task-banner::after { right: calc(-18px * var(--s)); transform: rotate(28deg); }
+.task.practice .task-body { padding-left: calc(var(--ring) * .95 + 16px); }
+
+/* ---------- The desk: the three cards lie on a warm wooden desk, each with a clear shadow, and their empty
+   space gets an original cartoon drawing (a monster reading, tablet app icons, pencil doodles) ---------- */
+.box.paper { /* the whole box is the desk */
+  border: 3px solid #a86a2e;
+  background:
+    repeating-linear-gradient(176deg, rgba(150, 90, 30, 0) 0 calc(22px * var(--s)), rgba(150, 90, 30, .1) calc(22px * var(--s)) calc(24px * var(--s)), rgba(150, 90, 30, 0) calc(24px * var(--s)) calc(41px * var(--s)), rgba(255, 240, 210, .18) calc(41px * var(--s)) calc(43px * var(--s))),
+    radial-gradient(ellipse at 20% 10%, rgba(255, 240, 200, .5), transparent 60%),
+    linear-gradient(170deg, #f0c27f, #e3a95f 55%, #d39550);
+  box-shadow: inset 0 0 0 3px rgba(255, 230, 190, .35), inset 0 6px 14px rgba(90, 45, 10, .22), 0 8px 16px rgba(0, 0, 0, .3);
+}
+.box.paper .tasks { padding: calc(8px * var(--s)) calc(14px * var(--s)) calc(30px * var(--s)) calc(14px * var(--s)); gap: calc(26px * var(--s)); }
+.box.paper .box-head h2 { color: #3a2208; text-shadow: 0 1px 0 rgba(255, 240, 210, .6); }
+.box.paper .box-head .standards { color: #6a4316; }
+.task.guide { box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, .35),
+    2px 2px 0 #fff8e6, 3px 3px 0 #d8c8a0, 4px 4px 0 #fff8e6, 5px 5px 0 #cbb88e, 6px 6px 0 #fff8e6, 7px 7px 0 #c2ad80,
+    8px 8px 0 var(--navy), 4px 12px 6px rgba(50, 22, 0, .45), 10px 30px 34px rgba(50, 22, 0, .62); }
+.task.online { box-shadow: 0 0 0 2px #c3c9d0, 0 0 0 3.5px #7d848c, 0 0 0 4.5px #d9dde2, 0 9px 0 -1px #6b7179, 2px 14px 8px rgba(50, 22, 0, .5), 8px 32px 36px rgba(50, 22, 0, .65); }
+.task.practice { box-shadow: 2px 1px 0 -1px #fff, 3px 2px 0 -1px #c9ced6, 5px 3px 0 -1px #fbfbf8, 6px 4px 0 -1px #c2c7cf, 3px 10px 6px rgba(50, 22, 0, .42), 10px 28px 34px rgba(50, 22, 0, .6); }
+
+.task-art { flex: 1 1 0; min-height: 0; margin: calc(-2px * var(--s)) 0; container-type: size; pointer-events: none; }
+.task-art { position: relative; }
+.task-art::before { /* the drawing, faint and soft behind a frosted pane, so it never looks like something to tap */
+  content: ''; display: block; height: 100%; background: var(--art) no-repeat center / contain;
+  opacity: .22; filter: saturate(.45) blur(.6px);
+}
+@container (max-height: 46px) { .task-art::before { display: none; } } /* too little room: no speck of a drawing */
+.task.guide .task-art { --art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'%3E %3Cg fill='%23ffd84a' stroke='%231e2a3a' stroke-width='2.5' stroke-linejoin='round'%3E %3Cpath d='M30 34 l4 9 10 1 -8 6 3 10 -9 -6 -9 6 3 -10 -8 -6 10 -1z'/%3E %3Cpath d='M168 22 l3 7 8 1 -6 5 2 8 -7 -4 -7 4 2 -8 -6 -5 8 -1z'/%3E %3Cpath d='M176 84 l2.5 5 6 .5 -4.5 4 1.5 6 -5.5 -3 -5.5 3 1.5 -6 -4.5 -4 6 -.5z'/%3E%3C/g%3E %3Cellipse cx='100' cy='142' rx='66' ry='6' fill='%23e3d2a8'/%3E %3Cg stroke='%231e2a3a' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'%3E %3Cpath d='M74 52 L62 24 L90 44' fill='%23ffd84a'/%3E%3Cpath d='M126 52 L138 24 L110 44' fill='%23ffd84a'/%3E %3Cpath d='M52 138 C40 86 58 42 100 42 C142 42 160 86 148 138 Z' fill='%23a98bf0'/%3E %3Cpath d='M70 100 C76 118 124 118 130 100' fill='none' stroke='%238a6ad8' stroke-width='3'/%3E %3Ccircle cx='84' cy='76' r='13' fill='%23fff'/%3E%3Ccircle cx='116' cy='76' r='13' fill='%23fff'/%3E%3C/g%3E %3Ccircle cx='86' cy='79' r='6' fill='%231e2a3a'/%3E%3Ccircle cx='114' cy='79' r='6' fill='%231e2a3a'/%3E %3Ccircle cx='88' cy='76' r='2' fill='%23fff'/%3E%3Ccircle cx='116' cy='76' r='2' fill='%23fff'/%3E %3Cpath d='M90 97 Q100 106 110 97' fill='none' stroke='%231e2a3a' stroke-width='4' stroke-linecap='round'/%3E %3Ccircle cx='72' cy='94' r='5' fill='%23ff9fb3' opacity='.8'/%3E%3Ccircle cx='128' cy='94' r='5' fill='%23ff9fb3' opacity='.8'/%3E %3Cg stroke='%231e2a3a' stroke-width='4' stroke-linejoin='round'%3E %3Cpath d='M50 114 L100 122 L150 114 L150 140 L100 148 L50 140 Z' fill='%23ef5b5b'/%3E %3Cpath d='M56 112 L100 119 L144 112 L144 136 L100 143 L56 136 Z' fill='%23fffdf6'/%3E %3Cpath d='M100 119 L100 143' fill='none'/%3E %3Ccircle cx='56' cy='122' r='8' fill='%23a98bf0'/%3E%3Ccircle cx='144' cy='122' r='8' fill='%23a98bf0'/%3E%3C/g%3E %3Cg stroke='%23c9bfa6' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M66 122 L92 126 M66 129 L92 133'/%3E%3Cpath d='M108 126 L134 122 M108 133 L134 129'/%3E%3C/g%3E %3C/svg%3E"); }
+.task.online .task-art { --art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 140'%3E %3Cg stroke='%231e2a3a' stroke-width='3.5'%3E %3Crect x='14' y='10' width='48' height='48' rx='13' fill='%23ff8a7a'/%3E%3Crect x='76' y='10' width='48' height='48' rx='13' fill='%23ffd84a'/%3E%3Crect x='138' y='10' width='48' height='48' rx='13' fill='%236fc3ff'/%3E %3Crect x='14' y='78' width='48' height='48' rx='13' fill='%239be07f'/%3E%3Crect x='76' y='78' width='48' height='48' rx='13' fill='%23c59bff'/%3E%3Crect x='138' y='78' width='48' height='48' rx='13' fill='%23ffb35c'/%3E%3C/g%3E %3Cg fill='%23fff' stroke='%231e2a3a' stroke-width='2' font-family='Arial Rounded MT Bold, Arial, sans-serif' font-weight='900' font-size='32' text-anchor='middle'%3E %3Ctext x='38' y='45'%3E%2B%3C/text%3E%3Ctext x='100' y='45'%3E%26%23215%3B%3C/text%3E%3Ctext x='162' y='45'%3E%26%23247%3B%3C/text%3E %3Ctext x='38' y='113'%3E%26%238722%3B%3C/text%3E%3Ctext x='162' y='113'%3E=%3C/text%3E%3C/g%3E %3Cpath d='M100 86 l5.5 11 12 1.5 -9 8 2.5 12 -11 -6 -11 6 2.5 -12 -9 -8 12 -1.5z' fill='%23fff' stroke='%231e2a3a' stroke-width='2.5' stroke-linejoin='round'/%3E %3C/svg%3E"); margin: calc(6px * var(--s)) calc(10px * var(--s)); }
+.task.practice .task-art { --art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 140'%3E %3Cg fill='none' stroke='%238d95a3' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E %3Ctext x='20' y='40' transform='rotate(-6 20 40)' fill='%238d95a3' stroke='none' font-family='Chalkboard SE, Marker Felt, Comic Sans MS, cursive' font-size='26'%3E3 %2B 4 = 7%3C/text%3E %3Cpath d='M24 50 q12 -4 24 0 t24 0 t24 0' transform='rotate(-6 20 40)'/%3E %3Cpath d='M152 24 l6 12 13 2 -9 9 2 13 -12 -6 -12 6 2 -13 -9 -9 13 -2z'/%3E %3Ccircle cx='48' cy='104' r='20'/%3E%3Ccircle cx='41' cy='98' r='2' fill='%238d95a3'/%3E%3Ccircle cx='55' cy='98' r='2' fill='%238d95a3'/%3E%3Cpath d='M38 108 q10 9 20 0'/%3E %3Cpath d='M106 92 c-8 -12 -26 -2 -14 12 l14 14 14 -14 c12 -14 -6 -24 -14 -12z'/%3E %3Cpath d='M140 118 l34 -34 8 8 -34 34 -11 3z M168 90 l8 8'/%3E %3C/g%3E%3C/svg%3E"); }
+.task.guide { padding: 0 calc(6px * var(--s)) calc(7px * var(--s)) calc(var(--spine) + 5px * var(--s)); }
+.task.guide .task-banner { padding-right: calc(96px * var(--s)); }
+.task.guide .task-label { white-space: normal; min-width: 0; flex: 0 1 auto; }
+
+/* ---------- Hover and tap: links lift and wiggle, problem coins hop (mouse); both squish when tapped (iPad) ---------- */
+@keyframes ba-wiggle { 0%, 100% { transform: translateY(-3px) rotate(0) scale(1.05); } 25% { transform: translateY(-3px) rotate(-2.5deg) scale(1.05); } 75% { transform: translateY(-3px) rotate(2.5deg) scale(1.05); } }
+@keyframes ba-arrow { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(2px, -2px); } }
+@keyframes coin-hop { 0%, 100% { transform: translateY(0) rotate(0) scale(1.08); } 30% { transform: translateY(-7px) rotate(-6deg) scale(1.12); } 55% { transform: translateY(0) rotate(4deg) scale(1.08); } 75% { transform: translateY(-3px) rotate(-2deg) scale(1.1); } }
+.ba-link { transition: transform .15s, box-shadow .15s, background-color .15s; }
+.ba-link > span { display: inline-block; }
+@media (hover: hover) {
+  .ba-link:not(.off):hover { animation: ba-wiggle .6s ease-in-out infinite; background: #ffe680; box-shadow: 0 5px 0 rgba(0, 0, 0, .25), 0 0 0 4px rgba(255, 216, 74, .45); }
+  .ba-link:not(.off):hover > span { animation: ba-arrow .6s ease-in-out infinite; }
+  /* the picture inside hops, not the button: replacing the button's own pop-in animation made it restart from invisible */
+  button.coin.live:hover { transform: none; }
+  button.coin.live:hover svg.medal { animation: coin-hop .8s ease-in-out infinite; filter: drop-shadow(0 6px 4px rgba(60, 30, 0, .35)) drop-shadow(0 0 6px rgba(255, 216, 74, .9)); }
+}
+.ba-link:not(.off):active { animation: none; transform: scale(.92); box-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
+button.coin.live:active svg.medal { animation: none; transform: scale(.88); }
+@media (prefers-reduced-motion: reduce) { .ba-link:hover, .ba-link:hover > span, button.coin.live:hover svg.medal { animation: none !important; } }
+
+/* ---------- Book practice in turquoise: aqua paper, a bright teal label, an orange margin ---------- */
+.task.practice { --c: #0e8f9a; --t: #e6f8f8; }
+.page-icon.practice { color: #0e8f9a; }
+.task.practice {
+  border-color: #a9dcdf;
+  background:
+    linear-gradient(90deg, transparent calc(var(--ring) * .95 + 4px), rgba(255, 140, 40, .6) calc(var(--ring) * .95 + 4px) calc(var(--ring) * .95 + 6px), transparent calc(var(--ring) * .95 + 6px)),
+    radial-gradient(circle, rgba(14, 143, 154, .09) 1.2px, transparent 1.6px) 0 0 / calc(20px * var(--s)) calc(20px * var(--s)),
+    linear-gradient(135deg, #f6fdfd, #e7f7f7 60%, #d8f1f2);
+}
+.task.practice .task-banner { background: linear-gradient(#22b8c2, #0e8f9a); }
+.task.practice::after { background: linear-gradient(315deg, transparent 0 45%, #b9e2e4 46%, #f2fbfb 62%, #e2f5f5 100%); }
+
+/* ---------- Online practice as an iPad: silver aluminium edge, black glass bezel, a colourful iPadOS wallpaper
+   on the screen, a frosted white top bar with dark text, and the system blue for controls ---------- */
+.task.online { --c: #007aff; --t: #f2f2f7;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, .35) 1.3px, transparent 1.6px) 0 0 / calc(18px * var(--s)) calc(18px * var(--s)) padding-box,
+    radial-gradient(ellipse 80% 45% at 0% 0%, #8ccfff 0, transparent 70%) padding-box,
+    radial-gradient(ellipse 75% 45% at 100% 30%, #c9a0ff 0, transparent 70%) padding-box,
+    radial-gradient(ellipse 80% 45% at 0% 70%, #ffadd0 0, transparent 70%) padding-box,
+    radial-gradient(ellipse 85% 45% at 100% 100%, #ffd06e 0, transparent 70%) padding-box,
+    linear-gradient(#e9f0ff, #f6eaff) padding-box,
+    linear-gradient(150deg, #2c2f33, #0b0c0e 40%, #000 70%, #1c1e21) border-box;
+  box-shadow: 0 0 0 2px #e4e6e9, 0 0 0 4px #b9bdc3, 0 0 0 5px #f4f5f6, 0 9px 0 -1px #a3a8ae, 2px 14px 8px rgba(50, 22, 0, .5), 8px 32px 36px rgba(50, 22, 0, .65);
+}
+.task.online .task-banner { background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #1c1c1e; box-shadow: inset 0 -1px 0 rgba(60, 60, 67, .18); }
+.task.online .task-banner::before { color: #1c1c1e; }
+.task.online .task-num { background: #007aff; color: #fff; }
+.task.online .task-label { color: #1c1c1e; }
+.task.done.online { background-color: transparent; }
+
+/* ---------- Navigation panel: a floating deep-blue card with rounded corners; chapter numbers carry a progress
+   ring, the current chapter is a glowing yellow pill, rows slide a little on hover ---------- */
+.shell { background: var(--green) var(--argyle-green); }
+.sidebar {
+  width: 262px; margin: 12px 0 12px 12px; padding: 20px 12px 14px; gap: 8px; border: 0; border-radius: 26px;
+  background:
+    radial-gradient(ellipse at 0% 0%, rgba(120, 170, 255, .35), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, rgba(255, 210, 63, .14), transparent 50%),
+    linear-gradient(180deg, #2f62c4, #214a9e 55%, #1b3d84);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .22) inset, 0 14px 30px rgba(20, 40, 20, .35), 0 3px 0 #15306a;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent;
+}
+.brand { padding: 0 10px 6px; }
+.brand span:first-child { color: #ffd23f; text-shadow: 0 3px 0 rgba(10, 25, 60, .45); }
+.brand span:last-child { color: #fff; text-shadow: 0 2px 0 rgba(10, 25, 60, .45); }
+.switch { background: rgba(8, 22, 60, .35); padding: 4px; border-radius: 999px; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .25); }
+.switch button { border-radius: 999px; color: rgba(255, 255, 255, .78); border: 0; transition: background .2s, color .2s, transform .15s; }
+.switch button:hover:not(.active) { color: #fff; background: rgba(255, 255, 255, .1); }
+.switch .active { background: #fff; color: #214a9e; box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
+.side-label { color: rgba(255, 255, 255, .55); margin: 12px 0 2px 12px; letter-spacing: .14em; font-size: 11px; }
+nav { gap: 3px; }
+.chapter, .chapter.full, .chapter.active {
+  background: transparent; color: rgba(255, 255, 255, .92); font-weight: 600; padding: 4px 10px 4px 7px; border-radius: 999px; box-shadow: none;
+  transition: background .18s, transform .18s, box-shadow .18s;
+}
+.chapter:hover { filter: none; background: rgba(255, 255, 255, .12); transform: translateX(4px); }
+/* the number sits inside a ring that fills up as the chapter's boxes are done */
+.chapter .num, .chapter.full .num, .chapter.active .num {
+  width: 29px; height: 29px; font-size: 13px; color: #fff;
+  background: radial-gradient(closest-side, #1d4290 72%, transparent 76% 100%), conic-gradient(#7ee07e var(--p), rgba(255, 255, 255, .2) 0);
+}
+.chapter.full .num { background: radial-gradient(closest-side, #3fae4a 72%, transparent 76% 100%), conic-gradient(#7ee07e 100%, #7ee07e 0); }
+.chapter .count, .chapter.part .count, .chapter.full .count { font-size: 12px; color: #fff; background: rgba(255, 255, 255, .16); padding: 2px 8px; border-radius: 999px; }
+.chapter.full .count { background: #3fae4a; }
+.chapter.active {
+  background: linear-gradient(#ffe27a, #ffd23f); color: #1e2a3a; font-weight: 700;
+  box-shadow: 0 4px 0 #c99a14, 0 6px 14px rgba(255, 210, 63, .45); transform: translateX(6px);
+}
+.chapter.active:hover { background: linear-gradient(#ffe27a, #ffd23f); }
+.chapter.active .num { color: #fff; background: radial-gradient(closest-side, #214a9e 72%, transparent 76% 100%), conic-gradient(#3fae4a var(--p), rgba(30, 42, 58, .2) 0); }
+.chapter.active .count { background: rgba(30, 42, 58, .14); color: #1e2a3a; }
+.side-beast { filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .3)); padding-top: 12px; width: 70px; }
+@media (max-width: 900px) {
+  .sidebar { width: auto; margin: 8px 8px 0; padding: 10px 14px; border-radius: 20px; }
+  .switch button { padding: 6px 16px; }
+  .brand { padding: 0; }
+  .chapter, .chapter.active { padding: 6px 14px; }
+  .chapter:hover, .chapter.active { transform: none; }
+  .chapter.active { box-shadow: 0 3px 0 #c99a14; }
+  nav { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; padding-bottom: 6px; }
+}
+
+/* ---------- Fluid look: the panel slowly morphs like a drop of liquid with bubbles drifting inside, the current
+   chapter drips in like a teardrop, and the footer is a matching floating pill bar ---------- */
+.sidebar { position: relative; overflow-x: hidden; border-radius: 30px 48px 48px 30px; }
+.sidebar::before, .sidebar::after { content: ''; position: absolute; border-radius: 50%; pointer-events: none; z-index: 0; }
+.sidebar::before { width: 170px; height: 170px; right: -60px; top: 120px; background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, .16), rgba(255, 255, 255, .03) 70%); }
+.sidebar::after { width: 130px; height: 130px; left: -40px; bottom: 90px; background: radial-gradient(circle at 40% 40%, rgba(255, 210, 63, .2), rgba(255, 210, 63, .02) 70%); }
+.sidebar > * { position: relative; z-index: 1; }
+@keyframes chapter-glide { from { opacity: .4; transform: translateX(-8px); } to { opacity: 1; transform: translateX(6px); } }
+.chapter.active { animation: chapter-glide .3s ease-out both; }
+
+/* footer: a floating pill bar in the panel's blue; Back is a white pill, Next a glossy yellow one */
+.track {
+  height: auto; margin: 0 22px 12px; padding: 10px 12px; border-radius: 999px;
+  background:
+    radial-gradient(ellipse at 15% 0%, rgba(120, 170, 255, .35), transparent 60%),
+    linear-gradient(180deg, #2f62c4, #214a9e 60%, #1b3d84);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .22) inset, 0 12px 24px rgba(20, 40, 20, .35), 0 3px 0 #15306a;
+}
+.track::before, .track::after { display: none; }
+.track .bn, .track .bn.next {
+  transform: none; height: 52px; border: 0; border-radius: 999px; padding: 0 30px; font-size: 19px; letter-spacing: .04em;
+  transition: transform .18s cubic-bezier(.3, 1.6, .5, 1), box-shadow .18s;
+}
+.track .bn { background: #fff; color: #214a9e; box-shadow: 0 4px 0 #b7c6e6, 0 6px 12px rgba(0, 0, 0, .2); }
+.track .bn.next { background: linear-gradient(#ffe27a, #ffd23f 60%, #f5c21c); color: #1e2a3a; box-shadow: 0 4px 0 #c99a14, 0 6px 14px rgba(255, 210, 63, .45), inset 0 2px 0 rgba(255, 255, 255, .6); }
+.track .bn:not(:disabled):hover { transform: translateY(-3px) scale(1.04); }
+.track .bn:not(:disabled):active { transform: translateY(2px) scale(.97); box-shadow: 0 1px 0 #b7c6e6; }
+.track .bn.next:not(:disabled):active { box-shadow: 0 1px 0 #c99a14; }
+.track .bn:disabled { opacity: .4; }
+.banner { border-radius: 22px; }
+@media (max-width: 900px) {
+  .sidebar { border-radius: 22px; }
+  .sidebar::before, .sidebar::after { display: none; }
+  .track { margin: 0 14px 10px; }
+  .chapter.active { animation: none; }
+}
+.box.paper { border-radius: 30px; }
+
+/* ---------- Phones (narrow, or short in landscape): the page scrolls instead of shrinking the box to fit; the
+   cards stack at their natural height and the Back / Next bar stays at the bottom of the screen ---------- */
+@media (max-width: 600px), (max-height: 500px) {
+  body { overflow: auto; }
+  html, body, #root { height: auto; min-height: 100%; }
+  .shell { height: auto; min-height: 100dvh; overflow: visible; }
+  .main, .content { overflow: visible; min-height: auto; flex: none; }
+  .content { padding: 8px 10px 10px; gap: 8px; }
+  .paper, .box.paper { --s: .85 !important; flex: none; overflow: visible; min-height: auto; margin: 4px 0; padding: 12px 10px 14px; }
+  .tasks { grid-template-columns: minmax(0, 1fr) !important; overflow: visible; }
+  .box.paper .tasks { padding: 6px 4px 16px; gap: 20px; }
+  .task, .task-body { min-height: auto; overflow: visible; }
+  .task.online, .task.practice { overflow: visible; }
+  .task-art { display: none; }
+  .mark { margin-top: 6px; }
+  /* the top bar: menu and title on the first row, music and "Complete whole chapter" below */
+  .banner { flex-wrap: wrap; gap: 8px 10px; padding: 8px 12px; }
+  .banner-titles { flex: 1 1 calc(100% - 70px); }
+  .banner h1 { font-size: 24px; }
+  .banner .all-btn { flex: 1; justify-content: center; font-size: 14px; }
+  .sidebar { margin: 6px 6px 0; }
+  .brand span:first-child, .brand span:last-child { font-size: 19px; }
+  .switch button { padding: 5px 12px; font-size: 14px; }
+  .dot { width: 30px; height: 30px; font-size: 13px; }
+  .track { position: sticky; bottom: 6px; z-index: 5; margin: 0 8px 6px; padding: 6px; }
+  .track .bn, .track .bn.next { min-width: 0; flex: 1; height: 44px; padding: 0 12px; font-size: 16px; }
+  .track { gap: 8px; }
+  .overlay { padding: 6px; }
+  .dialog { max-width: calc(100vw - 12px); }
+  .problem-head { flex-wrap: wrap; row-gap: 8px; }
+  .problem-src { flex: 1 1 auto; font-size: 13px; }
+  .dialog.problem, .dialog.learn { width: calc(100vw - 12px); padding: 16px 12px; }
+}
+.problem-head .coin.big { flex: none; } /* never squeezed: the medal would spill over the question */
+
+/* ---------- Line the three cards up: the same bottom margin (room for the book's page stack) and the same space
+   from the card's bottom edge to the bottom of its button (the tablet's: 6px + 26px·s) ---------- */
+.task.online, .task.practice { margin-bottom: 9px; }
+.task.guide { padding-bottom: calc(12px * var(--s)); }                    /* 3 border + 12s + 3 page border + 14s page padding */
+/* the notebook gets a teal hardcover around the paper, as thick as the tablet's bezel (12px·s, +6px top and
+   bottom), so all three cards have the same frame under the button */
+.task.practice {
+  --frame: calc(12px * var(--s));
+  border-style: solid; border-color: #0d8790; border-width: calc(var(--frame) + 6px) var(--frame);
+  border-radius: 8px 18px 18px 8px; background-clip: padding-box;
+  box-shadow: 0 0 0 2px #075a62, inset 0 0 0 1px rgba(0, 0, 0, .12), 3px 10px 6px rgba(50, 22, 0, .42), 10px 28px 34px rgba(50, 22, 0, .6);
+}
+.task.practice::before { left: calc(var(--ring) * -0.42 - var(--frame)); top: calc(-1 * var(--frame)); bottom: calc(-1 * var(--frame)); }
+.task.practice::after { right: 0; bottom: 0; border-radius: 0 0 6px 0; }
+.task.practice .task-banner { margin-top: calc(4px * var(--s)); }
+
+/* thinner frame under the button, the same on all three: 12px·s + 2px from the card's bottom edge to the page */
+.task.online { border-bottom-width: calc(var(--bezel) + 2px); }
+.task.practice { border-width: calc(var(--frame) + 2px) var(--frame); }
+.task.guide { padding-bottom: max(2px, calc(12px * var(--s) - 4px)); }   /* 3 cover + this + 3 page border */
+.task.practice::after { display: none; }                                  /* no curled corner */
+
+/* ---------- Frosted glass behind every window: the page blurs and is washed with a light, cool tint ---------- */
+.overlay {
+  background: rgba(225, 235, 250, .38);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  animation: frost-in .22s ease-out both;
+}
+@keyframes frost-in { from { background-color: rgba(225, 235, 250, 0); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } }

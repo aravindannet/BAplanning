@@ -61,7 +61,7 @@ function BoxView({ box, index, total, complete, done, onToggle, available, solve
     const over =
       el.scrollHeight > el.clientHeight + 1 ||
       [...el.querySelectorAll<HTMLElement>('.task-body')].some((b) => b.scrollHeight > b.clientHeight + 1);
-    if (over && density < 5) setDensity(density + 1);
+    if (over && density < 7) setDensity(density + 1);
   }, [density, epoch]);
 
   return (
