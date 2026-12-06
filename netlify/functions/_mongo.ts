@@ -9,6 +9,7 @@ export interface ProgressDoc {
   _id: string; // `L${level}`
   done: string[]; // completed task ids
   notified: string[]; // box ids whose completion email has been sent (dedupe)
+  peeks?: { to: string; until: number }[]; // grown-up looks into locked cards (view only), each until a time (ms)
   updatedAt: string;
 }
 

@@ -4,7 +4,7 @@ import { checkAnswer, padKeys } from './_answer';
 import { judgeExplanation, makeHint } from './_hint';
 import { checkPuzzle, describePuzzle, type Cells } from './_puzzle';
 import { getPlan, type PlanChapter } from './_plan';
-import { firstRequiredUnsolved, gateTask, practiceTasks, starsFor, taskForProblem, type LockReason } from './_gate';
+import { gateTask, practiceTasks, starsFor, stepLocks, taskForProblem, type LockReason } from './_gate';
 
 const MAX_HINTS_PER_DAY = 3;
 const json = (body: unknown, status = 200) =>
@@ -25,10 +25,11 @@ async function chapterState(level: number, chapter: PlanChapter) {
   const ids = docs.map((d) => d._id);
   const tasks = practiceTasks(chapter);
   // independent queries run together (each Mongo round trip is slow from a laptop)
-  const [stateDocs, learnDocs, learnedDocs] = await Promise.all([
+  const [stateDocs, learnDocs, learnedDocs, progressDoc] = await Promise.all([
     states.find({ _id: { $in: ids } }, { projection: { solved: 1, stars: 1, attempts: 1 } }).toArray(),
     (await problemImagesCol()).find({ _id: { $regex: `^${level}-c${chapter.number}-learn-\\d+$` } as never }, { projection: { _id: 1 } }).toArray(),
     states.find({ _id: { $in: tasks.map((t) => `learn-${t.id}`) } }).toArray(),
+    (await getProgressCollection()).findOne({ _id: `L${level}` }),
   ]);
   const solvedDocs = stateDocs.filter((s) => s.solved);
   const solved = new Set(solvedDocs.map((s) => Number(s._id.split('-').pop())));
@@ -37,21 +38,24 @@ async function chapterState(level: number, chapter: PlanChapter) {
   const learnPages = new Set(learnDocs.map((d) => Number(String(d._id).split('-').pop())));
   const learnedTasks = new Set(learnedDocs.filter((d) => d.learned).map((d) => d._id.replace('learn-', '')));
   const lock = new Map<number, LockReason>();
-  // boxes open in order: a task stays locked until every required problem in the earlier boxes is solved
-  let blockedBy: number | null = null;
-  const learnLock = new Map<string, number>(); // practice tasks whose Learn is also locked (earlier box unfinished)
+  // cards open in order: a card is locked until every earlier card of the chapter is checked off
+  const waiting = stepLocks(chapter, new Set(progressDoc?.done ?? []));
+  const learnLock = new Map<string, string>(); // practice cards whose Learn is locked too -> the card to finish first
   for (const t of tasks) {
-    if (blockedBy !== null && (t.problems ?? []).some((p) => available.has(p.n))) learnLock.set(t.id, blockedBy);
-    for (const [n, r] of gateTask(t, { available, solved, learnPages, learned: learnedTasks.has(t.id), blockedBy })) lock.set(n, r);
-    if (blockedBy === null) blockedBy = firstRequiredUnsolved(t, available, solved);
+    const waitingFor = waiting.get(t.id) ?? null;
+    if (waitingFor) learnLock.set(t.id, waitingFor);
+    for (const [n, r] of gateTask(t, { available, solved, learnPages, learned: learnedTasks.has(t.id), waitingFor })) lock.set(n, r);
   }
-  // Testing only (local .env): UNLOCK_ALL=1 opens every problem and every Learn, ignoring the order rules.
+  // Testing only (local .env): UNLOCK_ALL=1 opens every card, problem and Learn, ignoring the order rules.
   // Never set this on the live site.
   if (process.env.UNLOCK_ALL === '1') {
     lock.clear();
     learnLock.clear();
   }
-  return { available, solved, tried, stars, learnPages, learnedTasks, lock, learnLock };
+  // grown-up looks: these cards' problems and Learn may be opened for looking, but stay locked for answers
+  const peeked = new Set((progressDoc?.peeks ?? []).filter((x) => x.until > Date.now()).map((x) => x.to));
+  const peekProblems = new Set(tasks.filter((t) => peeked.has(t.id)).flatMap((t) => t.problems!.map((x) => x.n)));
+  return { available, solved, tried, stars, learnPages, learnedTasks, lock, learnLock, peeked, peekProblems };
 }
 
 const lockedResponse = (r: LockReason) => json({ error: 'locked', ...r }, 403);
@@ -105,8 +109,8 @@ export default withMongo(async (req: Request): Promise<Response> => {
         stars: cs.stars,
         learn: [...cs.learnPages],
         learned: [...cs.learnedTasks],
-        // problem locks keyed by problem number, plus `learn:<taskId>` for a task whose Learn is locked
-        lock: { ...Object.fromEntries([...cs.lock].map(([k, v]) => [k, v])), ...Object.fromEntries([...cs.learnLock].map(([id, need]) => [`learn:${id}`, { reason: 'box', need }])) },
+        // problem locks keyed by problem number, plus `learn:<taskId>` for a card whose Learn is locked
+        lock: { ...Object.fromEntries([...cs.lock].filter(([n]) => !cs.peekProblems.has(n))), ...Object.fromEntries([...cs.learnLock].filter(([id]) => !cs.peeked.has(id)).map(([id, taskId]) => [`learn:${id}`, { reason: 'step', taskId }])) },
       });
     }
     const p = await problems.findOne({ _id: pid(level, chapterNo, n) });
@@ -126,7 +130,8 @@ export default withMongo(async (req: Request): Promise<Response> => {
       });
     }
     const lock = cs.lock.get(p.n);
-    if (lock) return lockedResponse(lock);
+    const peek = Boolean(lock) && cs.peekProblems.has(p.n); // a grown-up look: shown, but answers stay locked
+    if (lock && !peek) return lockedResponse(lock);
     const st = await states.findOne({ _id: p._id });
     // answers and solution stay on the server
     return json({
@@ -140,6 +145,7 @@ export default withMongo(async (req: Request): Promise<Response> => {
       parts: p.parts.map((x) => ({ label: x.label, ...(x.choices ? { choices: x.choices } : {}), ...(x.multi ? { multi: true } : {}), ...(!x.choices && (p.kind ?? 'text') !== 'explain' ? { pad: padKeys(x.answer) } : {}) })),
       ...(p.puzzle ? { puzzle: p.puzzle } : {}),
       hasBookHint: Boolean(p.bookHint),
+      ...(peek ? { peek: true } : {}),
       solved: st?.solved ?? false,
       attempts: st?.attempts ?? 0,
       // hints the kid has already been given, so they can be read again after the window is closed
@@ -171,8 +177,8 @@ export default withMongo(async (req: Request): Promise<Response> => {
     if (body.action === 'learned') {
       const task = practiceTasks(chapter).find((t) => t.id === String(body.taskId));
       if (!task) return json({ error: 'unknown task' }, 400);
-      const need = (await chapterState(level, chapter)).learnLock.get(task.id);
-      if (need !== undefined) return lockedResponse({ reason: 'box', need });
+      const waitingFor = (await chapterState(level, chapter)).learnLock.get(task.id);
+      if (waitingFor) return lockedResponse({ reason: 'step', taskId: waitingFor });
       await states.updateOne({ _id: `learn-${task.id}` }, { $set: { learned: true, solved: false, attempts: 0 } }, { upsert: true });
       return json({ ok: true });
     }

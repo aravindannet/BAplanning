@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gateTask } from '../netlify/functions/_gate.ts';
+import { gateTask, starsFor, stepLocks } from '../netlify/functions/_gate.ts';
 
 const task = { id: 't', type: 'practice', pages: [42], problems: [{ n: 1, optional: false }, { n: 2, optional: false }, { n: 3, optional: true }, { n: 4, optional: false }] };
 const base = { available: new Set([1, 2, 3, 4]), solved: new Set(), learnPages: new Set([42]), learned: false };
@@ -25,19 +25,31 @@ test('unscanned problems neither lock nor block', () => {
   assert.deepEqual(reasons(g), { 4: 'previous2' });
 });
 
-import { starsFor, firstRequiredUnsolved } from '../netlify/functions/_gate.ts';
-
-test('an earlier box that is not finished locks the whole task (box rule beats learn)', () => {
-  assert.deepEqual(reasons({ ...base, learned: true, blockedBy: 17 }), { 1: 'box17', 2: 'box17', 3: 'box17', 4: 'box17' });
-  assert.deepEqual(reasons({ ...base, blockedBy: 17 }), { 1: 'box17', 2: 'box17', 3: 'box17', 4: 'box17' });
+test('a card waiting for an earlier one locks all its unsolved problems (before the Learn rule)', () => {
+  const all = { 1: 'step', 2: 'step', 3: 'step', 4: 'step' };
+  const why = (g) => Object.fromEntries([...gateTask(task, g)].map(([n, r]) => [n, r.reason]));
+  assert.deepEqual(why({ ...base, learned: true, waitingFor: 'c2-b1-online' }), all);
+  assert.deepEqual(why({ ...base, waitingFor: 'c2-b1-online' }), all);
   // already-solved problems stay open
-  assert.deepEqual(reasons({ ...base, learned: true, blockedBy: 17, solved: new Set([1]) }), { 2: 'box17', 3: 'box17', 4: 'box17' });
+  assert.deepEqual(why({ ...base, learned: true, waitingFor: 'x', solved: new Set([1]) }), { 2: 'step', 3: 'step', 4: 'step' });
 });
-test('firstRequiredUnsolved skips dashed, unscanned and solved problems', () => {
-  assert.equal(firstRequiredUnsolved(task, base.available, new Set()), 1);
-  assert.equal(firstRequiredUnsolved(task, base.available, new Set([1, 2])), 4);
-  assert.equal(firstRequiredUnsolved(task, new Set([3]), new Set()), null);
-  assert.equal(firstRequiredUnsolved(task, base.available, new Set([1, 2, 4])), null);
+
+const chapter = { boxes: [{ tasks: [{ id: 'g1' }, { id: 'o1' }, { id: 'p1' }] }, { tasks: [{ id: 'o2' }, { id: 'p2' }] }] };
+const locks = (...done) => Object.fromEntries(stepLocks(chapter, new Set(done)));
+
+test('only the first card of a new chapter is open; the rest wait for it', () => {
+  assert.deepEqual(locks(), { o1: 'g1', p1: 'g1', o2: 'g1', p2: 'g1' });
+});
+test('each tick opens exactly the next card, across boxes', () => {
+  assert.deepEqual(locks('g1'), { p1: 'o1', o2: 'o1', p2: 'o1' });
+  assert.deepEqual(locks('g1', 'o1', 'p1'), { p2: 'o2' });
+  assert.deepEqual(locks('g1', 'o1', 'p1', 'o2', 'p2'), {});
+});
+test('cards done out of order stay done; the earliest gap is the open card', () => {
+  assert.deepEqual(locks('o1', 'o2'), { p1: 'g1', p2: 'g1' });
+});
+test("another chapter's ticks neither lock nor unlock anything", () => {
+  assert.deepEqual(locks('other-chapter-card'), { o1: 'g1', p1: 'g1', o2: 'g1', p2: 'g1' });
 });
 test('stars: 0-1 wrong = 3, 2 wrong = 2, 3+ wrong = 1', () => {
   assert.equal(starsFor(0), 3);
@@ -46,3 +58,4 @@ test('stars: 0-1 wrong = 3, 2 wrong = 2, 3+ wrong = 1', () => {
   assert.equal(starsFor(3), 1);
   assert.equal(starsFor(7), 1);
 });
+

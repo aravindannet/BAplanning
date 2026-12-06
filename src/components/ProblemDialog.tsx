@@ -140,7 +140,7 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
         if (v.solved) setShowReview(true); // opening a solved problem shows its solution and history right away
       })
       .catch((e) => {
-        if (live) setMsg(e instanceof PinRequired ? 'Please reload and enter the PIN.' : (e as Error).message === 'locked' ? 'This one is locked. Finish the earlier problems (and Learn) first!' : 'Could not load this problem.');
+        if (live) setMsg(e instanceof PinRequired ? 'Please reload and enter the PIN.' : (e as Error).message === 'locked' ? 'This one is locked. Finish the earlier cards and problems (and Learn) first!' : 'Could not load this problem.');
       });
     return () => {
       live = false;
@@ -251,7 +251,7 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
   };
 
   const submit = async () => {
-    if (!p || busy || !allFilled) return;
+    if (!p || busy || !allFilled || p.peek) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -286,8 +286,23 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
     }
   };
 
+  // Enter: the first one checks the answer; once it is right, the next Enter goes to the next problem.
+  // Not in a written explanation (Enter is a new line there), the Rough note, or a passcode window on top.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.repeat || notes || !p) return;
+      if ((e.target as HTMLElement).closest?.('textarea') || document.querySelector('.dialog.confirm')) return;
+      e.preventDefault();
+      if (!solved) void submit();
+      else if (next) onOpen(next.n);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   return (
-    <div className="overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={`Problem ${n}`}>
+    <div className="overlay" onClick={onClose} onContextMenu={(e) => e.preventDefault()} role="dialog" aria-modal="true" aria-label={`Problem ${n}`}>
       <div ref={dlg} className={`dialog problem${solved && showReview && !notes ? ' scrolls' : ''}${notes ? ' notes' : ''}${flip ? ` flip-${flip}` : ''}${flipped ? ' settled' : ''}`} style={{ ['--ps' as string]: SCALES[fit] }} onClick={(e) => e.stopPropagation()}>
         {notes && <RoughNote level={level} chapter={chapter} n={n} hint={solved ? undefined : latest?.hint} onBack={() => flipTo(false)} />}
         {solved && showReview && !notes && (
@@ -493,7 +508,8 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
                     )}
                   </div>
                 )}
-                <button className="bn primary" type="submit" disabled={!allFilled || busy}>{busy ? 'Checking…' : 'Check'}</button>
+                {p.peek && <div className="problem-msg" role="status">👀 Grown-up look: this card is still locked, so answers can't be checked yet.</div>}
+                <button className="bn primary" type="submit" disabled={!allFilled || busy || p.peek}>{busy ? 'Checking…' : 'Check'}</button>
                 {wrong > 0 && <button type="button" className="link reset-link" onClick={onReset}>↺ Reset (grown-up)</button>}
               </form>
             )}

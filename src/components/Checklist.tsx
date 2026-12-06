@@ -1,32 +1,51 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { LEVELS, PLANS, isBoxDone } from '../plans';
-import type { Box } from '../types';
+import type { Box, Chapter } from '../types';
 import { Beast } from './icons';
-import { TaskRow } from './TaskRow';
+import { LABEL, TaskRow } from './TaskRow';
+import { stepLocks, type LockReason } from '../../netlify/functions/_gate';
 import { isMusicWanted, setMusicWanted } from '../sound';
+
+/** "Online practice", or "Online practice in box 2" when the card is in another box than the one on screen. */
+export function cardName(chapter: Chapter, taskId: string, hereBoxId?: string): string {
+  const i = chapter.boxes.findIndex((b) => b.tasks.some((t) => t.id === taskId));
+  const task = chapter.boxes[i]?.tasks.find((t) => t.id === taskId);
+  if (!task) return 'the earlier cards';
+  return `${LABEL[task.type]}${chapter.boxes[i].id === hereBoxId ? '' : ` in box ${i + 1}`}`;
+}
 
 /**
  * One box. The right-hand panel must never scroll, so the box measures itself: if its content is
  * taller than the space it was given, it steps down a density level (smaller icons and type) until
  * everything fits, and re-measures when the window is resized.
  */
-function BoxView({ box, index, total, complete, done, onToggle, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock, tried, onResetTask }: { tried: Set<number>; onResetTask: (taskId: string) => void; box: Box; index: number; total: number; complete: boolean; done: Set<string>; onToggle: (id: string) => void; available: Set<number>; solved: Set<number>; onOpenProblem: (n: number, list: { n: number; optional: boolean }[]) => void; learn: Set<number>; onOpenLearn: (pages: number[], taskId: string) => void; learned: Set<string>; stars: Record<string, number>; lock: Props['lock'] }) {
+function BoxView({ box, index, total, complete, done, onToggle, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock, tried, onResetTask, waiting, onSkip, onLock, peeking }: { peeking: Set<string>; onLock: (taskId: string) => void; waiting: Record<string, string>; onSkip: (taskId: string) => void; tried: Set<number>; onResetTask: (taskId: string) => void; box: Box; index: number; total: number; complete: boolean; done: Set<string>; onToggle: (id: string) => void; available: Set<number>; solved: Set<number>; onOpenProblem: (n: number, list: { n: number; optional: boolean }[]) => void; learn: Set<number>; onOpenLearn: (pages: number[], taskId: string) => void; learned: Set<string>; stars: Record<string, number>; lock: Props['lock'] }) {
   const ref = useRef<HTMLElement>(null);
   const [density, setDensity] = useState(0);
   const [epoch, setEpoch] = useState(0);
 
+  // fit again when the window changes, and once the web fonts arrive (they change the text size after the
+  // first measurement on a fresh page load)
   useEffect(() => {
-    const onResize = () => {
+    let live = true;
+    const refit = () => {
+      if (!live) return;
       setDensity(0);
       setEpoch((e) => e + 1);
     };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener('resize', refit);
+    document.fonts?.addEventListener('loadingdone', refit);
+    void document.fonts?.ready.then(refit);
+    return () => {
+      live = false;
+      window.removeEventListener('resize', refit);
+      document.fonts?.removeEventListener('loadingdone', refit);
+    };
   }, []);
 
   // When the problem data arrives or changes (coins gain stars, locks open), the box's content changes
   // size, so start the fit again from the roomiest density.
-  const contentKey = `${available.size}/${solved.size}/${tried.size}/${learn.size}/${learned.size}/${Object.keys(lock).length}/${Object.values(stars).join(',')}`;
+  const contentKey = `${available.size}/${solved.size}/${tried.size}/${learn.size}/${learned.size}/${Object.keys(lock).length}/${Object.values(stars).join(',')}/${box.tasks.map((t) => `${done.has(t.id)}${peeking.has(t.id)}${waiting[t.id] ?? ''}`).join()}`;
   const firstKey = useRef(contentKey);
   useEffect(() => {
     if (firstKey.current === contentKey) return;
@@ -57,7 +76,7 @@ function BoxView({ box, index, total, complete, done, onToggle, available, solve
       </div>
       <div className="tasks" style={{ ['--cols' as string]: box.tasks.length }}>
         {box.tasks.map((t, i) => (
-          <TaskRow key={t.id} task={t} index={i} done={done.has(t.id)} onToggle={() => onToggle(t.id)} available={available} solved={solved} onOpenProblem={onOpenProblem} learn={learn} onOpenLearn={onOpenLearn} learned={learned} stars={stars} lock={lock} tried={tried} onReset={() => onResetTask(t.id)} />
+          <TaskRow key={t.id} task={t} index={i} done={done.has(t.id)} onToggle={() => onToggle(t.id)} available={available} solved={solved} onOpenProblem={onOpenProblem} learn={learn} onOpenLearn={onOpenLearn} learned={learned} stars={stars} lock={lock} tried={tried} onReset={() => onResetTask(t.id)} waiting={waiting[t.id]} onSkip={() => onSkip(t.id)} peeking={peeking.has(t.id)} onLock={() => onLock(t.id)} />
         ))}
       </div>
     </section>
@@ -76,12 +95,16 @@ interface Props {
   solved: Set<number>;
   tried: Set<number>;
   onResetTask: (taskId: string) => void;
+  unlockAll: boolean; // local testing: no card locks
+  onSkip: (taskId: string) => void; // grown-up: skip to a locked card
+  peeking: string[]; // locked cards a grown-up has opened for looking
+  onLock: (taskId: string) => void; // grown-up: end a look
   onOpenProblem: (n: number, list: { n: number; optional: boolean }[]) => void;
   learn: Set<number>;
   onOpenLearn: (pages: number[], taskId: string) => void;
   learned: Set<string>;
   stars: Record<string, number>;
-  lock: Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }>;
+  lock: Record<string, LockReason>;
 }
 
 /** Background music on/off. Only the music: click and answer sounds keep playing. Remembered on this device. */
@@ -108,7 +131,7 @@ function MusicButton() {
   );
 }
 
-export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAll, onNavigate, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock, tried, onResetTask }: Props) {
+export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAll, onNavigate, available, solved, onOpenProblem, learn, onOpenLearn, learned, stars, lock, tried, onResetTask, unlockAll, onSkip, peeking, onLock }: Props) {
   const plan = PLANS[level];
   const chapter = plan.chapters.find((c) => c.number === chapterNo) ?? plan.chapters[0];
   const d = done[level];
@@ -119,6 +142,11 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
   const idx = boxNo && boxNo >= 1 && boxNo <= chapter.boxes.length ? boxNo - 1 : firstOpen === -1 ? chapter.boxes.length - 1 : firstOpen;
   const box = chapter.boxes[idx];
   const complete = isBoxDone(box, d);
+  // cards are done in order: for each locked card of this chapter, the name of the card to finish first
+  const waiting: Record<string, string> = {};
+  if (!unlockAll) {
+    for (const [id, first] of stepLocks(chapter, d)) waiting[id] = `Finish ${cardName(chapter, first, box.id)} first`;
+  }
 
   // NB: braces matter. An effect must return nothing or a cleanup function, and Chrome's scrollTo
   // returns a value, which makes React throw and blanks the whole page.
@@ -217,7 +245,7 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
             </div>
           </div>
 
-          <BoxView key={box.id} box={box} index={idx} total={chapter.boxes.length} complete={complete} done={d} onToggle={(id) => onToggle(box, id)} available={available} solved={solved} onOpenProblem={onOpenProblem} learn={learn} onOpenLearn={onOpenLearn} learned={learned} stars={stars} lock={lock} tried={tried} onResetTask={onResetTask} />
+          <BoxView key={box.id} box={box} index={idx} total={chapter.boxes.length} complete={complete} done={d} onToggle={(id) => onToggle(box, id)} available={available} solved={solved} onOpenProblem={onOpenProblem} learn={learn} onOpenLearn={onOpenLearn} learned={learned} stars={stars} lock={lock} tried={tried} onResetTask={onResetTask} waiting={waiting} onSkip={onSkip} onLock={onLock} peeking={new Set(peeking)} />
         </div>
 
         <div className="track">

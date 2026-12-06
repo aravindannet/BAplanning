@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { PinRequired, fetchCoverage, fetchProgress, resetProblems, saveChapter, saveTask, setPin } from './api';
+import { PinRequired, fetchCoverage, fetchProgress, resetProblems, saveChapter, saveTask, setPin, peekTask, type Peek } from './api';
+import type { LockReason } from '../netlify/functions/_gate';
 import { LEVELS, PLANS, isBoxDone } from './plans';
 import { LevelPicker } from './components/LevelPicker';
-import { Checklist } from './components/Checklist';
+import { Checklist, cardName } from './components/Checklist';
 import { CompleteDialog } from './components/CompleteDialog';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ProblemDialog } from './components/ProblemDialog';
@@ -76,9 +77,14 @@ export default function App() {
   // a reset (one problem, or a practice card) waiting for the parent's passcode
   const [resetAsk, setResetAsk] = useState<{ level: number; chapter: number; target: { n: number } | { taskId: string } } | null>(null);
   const [resetVersion, setResetVersion] = useState(0); // tells an open problem window to load again
+  // a locked card a grown-up wants to skip to, waiting for the passcode
+  const [skipAsk, setSkipAsk] = useState<{ level: number; chapter: number; taskId: string } | null>(null);
+  // grown-up looks into locked cards, per level (view only; each runs out by itself)
+  const [peeks, setPeeks] = useState<Record<number, Peek[]>>({});
+  const [unlockAll, setUnlockAll] = useState(false); // local testing only: the server ignores the order rules
 
   // Which problems of the open chapter have their question in the app (and which are solved).
-  const [coverage, setCoverage] = useState<Record<string, { available: Set<number>; solved: Set<number>; tried: Set<number>; learn: Set<number>; learned: Set<string>; stars: Record<string, number>; lock: Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }> }>>({});
+  const [coverage, setCoverage] = useState<Record<string, { available: Set<number>; solved: Set<number>; tried: Set<number>; learn: Set<number>; learned: Set<string>; stars: Record<string, number>; lock: Record<string, LockReason> }>>({});
   const [problem, setProblem] = useState<OpenProblem | null>(restored.problem);
   // keep the current place on this device (see "where the kid was" above)
   useEffect(() => saveWhere(problem), [route, problem]);
@@ -94,7 +100,7 @@ export default function App() {
   useEffect(() => {
     if (route.level && loaded && !needPin) void loadCoverage(route.level, route.chapter);
   }, [route.level, route.chapter, loaded, needPin, loadCoverage]);
-  const cov = (covKey && coverage[covKey]) || { available: new Set<number>(), solved: new Set<number>(), tried: new Set<number>(), learn: new Set<number>(), learned: new Set<string>(), stars: {} as Record<string, number>, lock: {} as Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }> };
+  const cov = (covKey && coverage[covKey]) || { available: new Set<number>(), solved: new Set<number>(), tried: new Set<number>(), learn: new Set<number>(), learned: new Set<string>(), stars: {} as Record<string, number>, lock: {} as Record<string, LockReason> };
   const [learnOpen, setLearnOpen] = useState<{ level: number; chapter: number; pages: number[]; taskId: string } | null>(null);
 
   useEffect(() => {
@@ -103,6 +109,7 @@ export default function App() {
       setLearnOpen(null);
       setProblem(null); // leaving the box (e.g. browser back) closes an open problem
       setResetAsk(null);
+      setSkipAsk(null);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -130,6 +137,8 @@ export default function App() {
     try {
       const results = await Promise.all(LEVELS.map((l) => fetchProgress(l)));
       setDone({ 4: new Set(results[0].done), 5: new Set(results[1].done) });
+      setUnlockAll(Boolean(results[0].unlockAll));
+      setPeeks({ 4: results[0].peeks ?? [], 5: results[1].peeks ?? [] });
       setError(null);
       setNeedPin(false);
     } catch (e) {
@@ -145,6 +154,13 @@ export default function App() {
 
   const go = (level: number | null, chapter = 1, box?: number) => {
     location.hash = level ? `#/L${level}/c${chapter}${box ? `/b${box}` : ''}` : '#/';
+  };
+
+  const chapterOfBox = (level: number, boxId: string) => PLANS[level].chapters.find((c) => c.boxes.some((b) => b.id === boxId))!.number;
+  // a save the server refused because the card is locked (e.g. unticked on another device): show the current list
+  const showLocked = () => {
+    void load();
+    setError('That card is locked. Finish the earlier cards first.');
   };
 
   const toggle = async (level: number, box: Box, taskId: string) => {
@@ -166,14 +182,14 @@ export default function App() {
     try {
       const res = await saveTask(level, taskId, next);
       setDone((d) => ({ ...d, [level]: new Set(res.done) }));
+      const chapterNo = chapterOfBox(level, box.id);
+      void loadCoverage(level, chapterNo); // the tick opens or locks problems
       if (res.completedBox !== box.id) play(next ? 'done' : 'undo'); // a finished box gets its fanfare instead
-      if (res.completedBox === box.id) {
-        const chapterNo = PLANS[level].chapters.find((c) => c.boxes.some((b) => b.id === box.id))!.number;
-        setDialog({ box, emailed: res.emailed, levelNo: level, chapterNo });
-      }
+      if (res.completedBox === box.id) setDialog({ box, emailed: res.emailed, levelNo: level, chapterNo });
     } catch (e) {
       apply(!next); // roll back
       if (e instanceof PinRequired) setNeedPin(true);
+      else if ((e as Error).message === 'locked') showLocked();
       else setError((e as Error).message);
     }
   };
@@ -187,11 +203,10 @@ export default function App() {
       const res = await saveTask(level, task.id, on, code);
       setParentCheck(null);
       setDone((d) => ({ ...d, [level]: new Set(res.done) }));
+      const chapterNo = chapterOfBox(level, box.id);
+      void loadCoverage(level, chapterNo);
       if (res.completedBox !== box.id) play(on ? 'done' : 'undo');
-      if (res.completedBox === box.id) {
-        const chapterNo = PLANS[level].chapters.find((c) => c.boxes.some((b) => b.id === box.id))!.number;
-        setDialog({ box, emailed: res.emailed, levelNo: level, chapterNo });
-      }
+      if (res.completedBox === box.id) setDialog({ box, emailed: res.emailed, levelNo: level, chapterNo });
     } catch (e) {
       if ((e as Error).message === 'wrong_passcode') {
         play('wrong');
@@ -199,6 +214,7 @@ export default function App() {
       } else {
         setParentCheck(null);
         if (e instanceof PinRequired) setNeedPin(true);
+        else if ((e as Error).message === 'locked') showLocked();
         else setError((e as Error).message);
       }
     } finally {
@@ -235,6 +251,39 @@ export default function App() {
     }
   };
 
+  // Grown-up look: opens a locked card for looking (passcode) or locks it again. Ticks never change.
+  const setPeek = async (level: number, chapter: number, taskId: string, open: boolean, code = '') => {
+    setParentBusy(true);
+    try {
+      const res = await peekTask(level, taskId, open, code);
+      setSkipAsk(null);
+      setPeeks((k) => ({ ...k, [level]: res.peeks }));
+      play(open ? 'done' : 'undo');
+      await loadCoverage(level, chapter);
+    } catch (e) {
+      if ((e as Error).message === 'wrong_passcode') {
+        play('wrong');
+        setConfirmError('Wrong passcode. Ask a grown-up!');
+      } else {
+        setSkipAsk(null);
+        if (e instanceof PinRequired) setNeedPin(true);
+        else setError((e as Error).message);
+      }
+    } finally {
+      setParentBusy(false);
+    }
+  };
+  // a look runs out by itself: when the next one does, drop it and refresh the chapter's locks
+  useEffect(() => {
+    const ends = Object.values(peeks).flat().map((x) => x.until);
+    if (!ends.length) return;
+    const t = window.setTimeout(() => {
+      setPeeks((k) => Object.fromEntries(Object.entries(k).map(([lv, list]) => [lv, list.filter((x) => x.until > Date.now())])));
+      if (route.level) void loadCoverage(route.level, route.chapter);
+    }, Math.max(0, Math.min(...ends) - Date.now()) + 500);
+    return () => window.clearTimeout(t);
+  }, [peeks, route.level, route.chapter, loadCoverage]);
+
   // Whole-chapter action (after the confirmation dialog): every task in the chapter on or off at once.
   const applyChapter = async (levelNo: number, chapterNo: number, on: boolean, passcode: string) => {
     const chapter = PLANS[levelNo].chapters.find((c) => c.number === chapterNo)!;
@@ -249,6 +298,7 @@ export default function App() {
       const res = await saveChapter(levelNo, chapterNo, on, passcode);
       setConfirm(null);
       setDone((d) => ({ ...d, [levelNo]: new Set(res.done) }));
+      void loadCoverage(levelNo, chapterNo);
       if (on) setDialog({ emailed: false, levelNo, chapterNo, whole: true });
       else play('undo');
     } catch (e) {
@@ -302,6 +352,10 @@ export default function App() {
           available={cov.available}
           solved={cov.solved}
           tried={cov.tried}
+          unlockAll={unlockAll}
+          peeking={(peeks[route.level] ?? []).filter((x) => x.until > Date.now()).map((x) => x.to)}
+          onLock={(taskId) => void setPeek(route.level!, route.chapter, taskId, false)}
+          onSkip={(taskId) => { setConfirmError(null); setSkipAsk({ level: route.level!, chapter: route.chapter, taskId }); }}
           onResetTask={(taskId) => askReset({ level: route.level!, chapter: route.chapter, target: { taskId } })}
           learn={cov.learn}
           onOpenLearn={(pages, taskId) => setLearnOpen({ level: route.level!, chapter: route.chapter, pages, taskId })}
@@ -333,6 +387,24 @@ export default function App() {
             onConfirm={(code) => {
               setConfirmError(null);
               void applyParentCheck(code);
+            }}
+          />
+        );
+      })()}
+      {skipAsk && (() => {
+        const ch = PLANS[skipAsk.level].chapters.find((c) => c.number === skipAsk.chapter)!;
+        return (
+          <ConfirmDialog
+            title="Grown-up look?"
+            body={`A grown-up enters the passcode to look inside ${cardName(ch, skipAsk.taskId)}. Nothing is checked off and answers can't be checked. It locks again by itself in 10 minutes, or tap Lock.`}
+            confirmLabel="🔓 Unlock to look"
+            passcode
+            busy={parentBusy}
+            error={confirmError}
+            onCancel={() => { setSkipAsk(null); setConfirmError(null); }}
+            onConfirm={(code) => {
+              setConfirmError(null);
+              void setPeek(skipAsk.level, skipAsk.chapter, skipAsk.taskId, true, code);
             }}
           />
         );

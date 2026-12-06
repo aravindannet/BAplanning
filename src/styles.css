@@ -658,3 +658,10 @@ textarea.explain { flex: 1; font: 500 20px/1.4 var(--sans); padding: 12px 14px; 
 /* Parent reset: a quiet button beside a used practice card's Problems heading and a link in the problem window */
 .reset-btn { display: inline-block; vertical-align: middle; margin-left: 8px; background: #fff; color: var(--navy); border: 2px solid var(--navy); border-radius: 999px; padding: 1px 10px; font: 700 calc(13px * var(--s)) var(--slab); text-transform: none; white-space: nowrap; box-shadow: 0 2px 0 rgba(0, 0, 0, .25); }
 .dialog.problem .reset-link { align-self: center; font-size: calc(14px * var(--ps)); padding: calc(4px * var(--ps)); opacity: .75; }
+
+/* Cards are done in order: a card waiting for an earlier one is faded, with a quiet grown-up way past */
+.task.waiting .task-head > :not(.lock-btn), .task.waiting .task-body > .icons, .task.waiting .topic { opacity: .55; }
+.task.waiting .mark { white-space: normal; line-height: 1.2; }
+.lock-btn { margin-left: auto; align-self: flex-start; flex: none; background: none; border: 0; padding: 2px; font-size: calc(15px * var(--s)); line-height: 1; opacity: .45; }
+.lock-btn:hover { opacity: .9; }
+.task.peeking { outline: 3px dashed var(--gold-dk); outline-offset: -3px; }

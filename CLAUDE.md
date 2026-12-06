@@ -24,7 +24,8 @@ What the kid sees:
   - **Number pad:** typed number answers use an on-screen pad (digits ⌫, plus only the symbol keys the answer needs: `, × ^ ÷ = & / . −`), not the iPad keyboard (`inputMode="none"`; a real keyboard still types). Answers with letters keep the keyboard.
   - **Fraction answers:** when the only pad symbol is `/` (a fraction or mixed number), the answer is three boxes: whole, top, bottom (`isFracPad`, `fracText` in `src/pad.ts`). The kid taps a box and types digits; the pad has no space key, so mixed numbers could not be typed before.
   - **Stacked fractions:** every "3/4" and "2 3/4" in prompts, hints, solutions, answers, choice buttons and boards is drawn the book's way (`MathText` / `Frac` in `src/components/MathText.tsx`). Copying stacked fractions gives plain "2 3/4" (`copyPlainFractions`).
-- **Order rules:** a box's problems (and its **Learn** page) open only after every required problem in earlier boxes is solved. Learn must be read first. Then problems open one at a time; dashed (optional) problems never block anything.
+- **Order rules:** within a chapter every card is a step: Guide → Online practice → Book practice, then the next box's cards (Enrichment and Extra boxes too). A card that isn't done is locked (checkbox, button, Learn and problems) until every earlier card of that chapter is ticked; done cards are never locked and nothing is unticked automatically. Chapters never block each other. Book practice must be tapped "Mark as done" to open the next card. Inside an open card: Learn first, then problems one at a time; dashed (optional) problems never block anything. The rule is `stepLocks()` in `_gate.ts`, used by browser and server.
+- **Grown-up look (Unlock / Lock):** a locked card has **🔓 Unlock**: with the parent passcode it opens the card's problems and Learn **for looking only** (`peek: true` on `/api/progress`, stored in `progress.peeks` with an end time). It changes no ticks and not the order rules: the card can't be ticked, answers are refused (the problem GET returns `peek: true`, Check is disabled). It locks again by itself after 10 minutes (`PEEK_MS`) or with **🔒 Lock** (`peek: false`, no passcode).
 - **Stars:** 3, 2, or 1 star per problem, from the number of wrong answers.
 - **Solved problems:** opening one shows its history: every try, wrong answers, hints (book or AI), the answer, the solution, the final board, and the rough work.
 - **📝 Rough note:** every problem window flips to a grid page for Apple Pencil scratch work. It is auto-saved on the device and to the server, and never deleted.
@@ -68,7 +69,7 @@ netlify/functions/
   _mongo.ts        MongoClient + withMongo() wrapper + collection types
   _answer.ts       forgiving answer matching (see §5)
   _puzzle.ts       puzzle layouts, server-side board check, rule-only conflict highlighting, validator
-  _gate.ts         order rules (box order, Learn first, one at a time) and stars
+  _gate.ts         order rules (card steps, Learn first, one at a time) and stars
   _hint.ts         AI hints + AI judge for written explanations (Claude Haiku 5.5)
   _hintRules.ts    checks an AI hint before it is shown (no operations, no new numbers, no answer)
   _scratch.ts      rough-note stroke validation / thinning
@@ -248,7 +249,7 @@ The user scans the practice pages, the solution pages, and the "Hints to Selecte
 - `npm test` (`node --test scripts/*.test.mjs`) covers:
   - answer matching, order rules, hint rules, puzzle engine (against the book's worked examples), and rough-note strokes
   - `chapter-content.test.mjs`, which loads each chapter file and checks that every right answer is accepted, wrong choices and wrong boards are rejected, and every puzzle solution obeys its rules
-- **Local server:** `npx netlify dev --port 8888`, using the dev DB. `UNLOCK_ALL=1` in `.env.local` opens every problem and Learn page in any order; it is never set on Netlify.
+- **Local server:** `npx netlify dev --port 8888`, using the dev DB. `UNLOCK_ALL=1` in `.env.local` opens every card, problem and Learn page in any order; it is never set on Netlify. Turn it off to try the order rules.
 - **API end-to-end:** script every problem in book order. Post a wrong answer (expect `correct:false`), then the right one (expect `correct:true`). Run it with `npx esbuild --bundle --platform=node --external:mongodb`, because function files use extension-less imports. Only a few `explain` problems go to the AI.
 - **Browser (iPad):** Playwright WebKit with the `iPad Pro 11` profile, kept in the session scratchpad, not the repo (`npm i playwright@1.49.1`, `npx playwright install webkit`). Tests:
   - tap-solve one problem of each type

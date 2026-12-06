@@ -1,5 +1,6 @@
 import type { Cells, PuzzleSpec } from '../netlify/functions/_puzzle';
 import type { ScratchData } from '../netlify/functions/_scratch';
+import type { LockReason } from '../netlify/functions/_gate';
 const PIN_KEY = 'ba.pin';
 
 export const getPin = () => {
@@ -26,13 +27,19 @@ async function call<T>(url: string, init?: RequestInit, extra?: Record<string, s
   return res.json() as Promise<T>;
 }
 
-export const fetchProgress = (level: number) => call<{ done: string[] }>(`/api/progress?level=${level}`);
+/** A grown-up look into a locked card, until a time (ms). */
+export type Peek = { to: string; until: number };
+export const fetchProgress = (level: number) => call<{ done: string[]; peeks?: Peek[]; unlockAll?: boolean }>(`/api/progress?level=${level}`);
 
 export const saveTask = (level: number, taskId: string, done: boolean, passcode?: string) =>
   call<{ done: string[]; completedBox: string | null; emailed: boolean }>('/api/progress', {
     method: 'POST',
     body: JSON.stringify({ level, taskId, done, ...(passcode ? { passcode } : {}) }),
   });
+
+/** Grown-up look: open a locked card for looking (passcode), or lock it again (no passcode). Changes no ticks. */
+export const peekTask = (level: number, taskId: string, open: boolean, passcode = '') =>
+  call<{ peeks: Peek[] }>('/api/progress', { method: 'POST', body: JSON.stringify({ level, taskId, peek: open, passcode }) });
 
 export const saveChapter = (level: number, chapter: number, done: boolean, passcode: string) =>
   call<{ done: string[] }>('/api/progress', { method: 'POST', body: JSON.stringify({ level, chapter, done, passcode }) });
@@ -44,7 +51,7 @@ export interface ProblemCoverage {
   learn: number[]; // book pages that have a lesson/example image
   stars: Record<string, number>; // stars earned per solved problem
   learned: string[]; // practice task ids whose Learn was finished
-  lock: Record<string, { reason: 'learn' } | { reason: 'previous'; need: number } | { reason: 'box'; need: number }>; // locked problems (by number)
+  lock: Record<string, LockReason>; // locked problems (by number) and `learn:<taskId>`
 }
 export interface ProblemView {
   n: number;
@@ -56,6 +63,7 @@ export interface ProblemView {
   parts: { label: string; choices?: string[]; multi?: boolean; pad?: string[] | null }[]; // pad: number-pad symbol keys (null = use the keyboard)
   puzzle?: PuzzleSpec;
   hasBookHint?: boolean;
+  peek?: boolean; // a grown-up look into a locked card: answers can't be checked
   solved: boolean;
   attempts: number;
   hints?: GivenHint[]; // hints already given for this (unsolved) problem, oldest first

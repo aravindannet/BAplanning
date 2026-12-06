@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { TaskType } from '../types';
 
 /** Sheet-with-folded-corner icon showing one page number. */
@@ -29,9 +30,13 @@ const MEDAL = {
 export type MedalKind = keyof typeof MEDAL;
 
 /** The cartoon problem medal: bevelled rim and edge, glossy face, a white plate with the number. */
+/** A page-unique prefix for SVG gradient / clip ids (React's useId has characters url(#…) can't use). */
+const useSvgId = () => `s${useId().replace(/[^a-zA-Z0-9]/g, '')}-`;
+
 export function Medal({ n, kind = 'gold', dashed = false, locked = false }: { n: number; kind?: MedalKind; dashed?: boolean; locked?: boolean }) {
+  const u = useSvgId(); // SVG ids must be unique in the page, or a hidden copy can blank the colours
   const [lt, md, dk, edge] = MEDAL[kind];
-  const id = `m-${kind}`;
+  const id = `${u}m-${kind}`;
   const digits = String(n).length;
   return (
     <svg className="medal" viewBox="0 0 100 108" aria-hidden="true">
@@ -46,11 +51,11 @@ export function Medal({ n, kind = 'gold', dashed = false, locked = false }: { n:
           <stop offset=".6" stopColor={md} />
           <stop offset="1" stopColor={dk} />
         </radialGradient>
-        <linearGradient id="medal-plate" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${u}medal-plate`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#FFFFFF" />
           <stop offset="1" stopColor="#E6ECF4" />
         </linearGradient>
-        <linearGradient id="medal-gloss" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={`${u}medal-gloss`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity=".95" />
           <stop offset="1" stopColor="#fff" stopOpacity=".1" />
         </linearGradient>
@@ -60,8 +65,8 @@ export function Medal({ n, kind = 'gold', dashed = false, locked = false }: { n:
       <circle cx="50" cy="50" r="46" fill={`url(#${id}-rim)`} stroke={INK} strokeWidth="5" strokeDasharray={dashed ? '11 7' : undefined} />
       <circle cx="50" cy="50" r="38" fill={`url(#${id}-face)`} stroke={dk} strokeWidth="2" />
       <circle cx="50" cy="54" r="31" fill={INK} opacity=".35" />
-      <circle cx="50" cy="51" r="31" fill="url(#medal-plate)" stroke={INK} strokeWidth="4" />
-      <ellipse cx="33" cy="22" rx="21" ry="7.5" fill="url(#medal-gloss)" transform="rotate(-36 33 22)" />
+      <circle cx="50" cy="51" r="31" fill={`url(#${u}medal-plate)`} stroke={INK} strokeWidth="4" />
+      <ellipse cx="33" cy="22" rx="21" ry="7.5" fill={`url(#${u}medal-gloss)`} transform="rotate(-36 33 22)" />
       <path d="M82 16l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff" />
       <text x="50" y="52" textAnchor="middle" dominantBaseline="central" fontWeight="900" fontSize={digits >= 3 ? 27 : 38} fill={INK} style={{ fontFamily: 'var(--sans)' }}>
         {n}
@@ -131,27 +136,28 @@ export function Beast({ className = '' }: { className?: string }) {
 }
 
 export function Star({ size = 56, dim = false }: { size?: number; dim?: boolean }) {
+  const u = useSvgId(); // SVG ids must be unique in the page, or a hidden copy can blank the colours
   // cartoon star: navy outline, gradient gold, hard shadow and a small shine mark. Unearned = a pale empty slot.
   const d = "M25.00 4.00L31.79 15.66L44.97 18.51L35.98 28.57L37.34 41.99L25.00 36.55L12.66 41.99L14.02 28.57L5.03 18.51L18.21 15.66Z";
   return (
     <svg className={`star${dim ? ' dim' : ''}`} width={size} height={size} viewBox="0 0 50 50" aria-hidden="true" style={{ overflow: 'visible' }}>
       <defs>
-        <linearGradient id="starGold" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${u}starGold`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#FFF6B0" />
           <stop offset=".45" stopColor="#FADA5E" />
           <stop offset="1" stopColor="#F2A81D" />
         </linearGradient>
-        <linearGradient id="starEmpty" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${u}starEmpty`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#F4F7FA" />
           <stop offset="1" stopColor="#D5DDE6" />
         </linearGradient>
       </defs>
       {dim ? (
-        <path d={d} fill="url(#starEmpty)" stroke={INK} strokeOpacity=".3" strokeWidth="3" strokeLinejoin="round" />
+        <path d={d} fill={`url(#${u}starEmpty)`} stroke={INK} strokeOpacity=".3" strokeWidth="3" strokeLinejoin="round" />
       ) : (
         <>
           <path d={d} fill={INK} stroke={INK} strokeWidth="4" strokeLinejoin="round" transform="translate(0 3.4)" />
-          <path d={d} fill="url(#starGold)" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+          <path d={d} fill={`url(#${u}starGold)`} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
           <ellipse cx="17.5" cy="19.5" rx="4.6" ry="2.2" fill="#fff" opacity=".95" transform="rotate(-40 17.5 19.5)" />
         </>
       )}
@@ -175,36 +181,37 @@ export function Stars({ earned, size = 13, arc = false }: { earned: number; size
 const HEART = 'M25 44 C 12 35 4 27 4 17 C 4 10 9.5 5 16 5 C 20 5 23 7 25 10.5 C 27 7 30 5 34 5 C 40.5 5 46 10 46 17 C 46 27 38 35 25 44 Z';
 /** A cartoon heart (a "life"). `broken`: split down a zigzag crack, the halves tipped apart and faded. */
 export function Heart({ broken = false, size = 30 }: { broken?: boolean; size?: number }) {
+  const u = useSvgId(); // SVG ids must be unique in the page, or a hidden copy can blank the colours
   return (
     <svg className={`heart${broken ? ' broken' : ''}`} width={size} height={size} viewBox="0 0 50 50" aria-hidden="true" style={{ overflow: 'visible' }}>
       <defs>
-        <linearGradient id="heartRed" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${u}heartRed`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#FF8A8A" />
           <stop offset=".5" stopColor="#E5484D" />
           <stop offset="1" stopColor="#B8282E" />
         </linearGradient>
-        <linearGradient id="heartGone" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${u}heartGone`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#F3C6C8" />
           <stop offset="1" stopColor="#C98E92" />
         </linearGradient>
         {/* the two halves either side of the crack */}
-        <clipPath id="heartL"><path d="M0 0 H27 L22 14 L28 22 L21 31 L26 50 H0 Z" /></clipPath>
-        <clipPath id="heartR"><path d="M27 0 H50 V50 H26 L21 31 L28 22 L22 14 Z" /></clipPath>
+        <clipPath id={`${u}heartL`}><path d="M0 0 H27 L22 14 L28 22 L21 31 L26 50 H0 Z" /></clipPath>
+        <clipPath id={`${u}heartR`}><path d="M27 0 H50 V50 H26 L21 31 L28 22 L22 14 Z" /></clipPath>
       </defs>
       {broken ? (
         <>
-          <g className="half l" clipPath="url(#heartL)" transform="rotate(-8 18 40) translate(-1 0)">
-            <path d={HEART} fill="url(#heartGone)" stroke={INK} strokeOpacity=".55" strokeWidth="3.5" strokeLinejoin="round" />
+          <g className="half l" clipPath={`url(#${u}heartL)`} transform="rotate(-8 18 40) translate(-1 0)">
+            <path d={HEART} fill={`url(#${u}heartGone)`} stroke={INK} strokeOpacity=".55" strokeWidth="3.5" strokeLinejoin="round" />
           </g>
-          <g className="half r" clipPath="url(#heartR)" transform="rotate(8 32 40) translate(1 0)">
-            <path d={HEART} fill="url(#heartGone)" stroke={INK} strokeOpacity=".55" strokeWidth="3.5" strokeLinejoin="round" />
+          <g className="half r" clipPath={`url(#${u}heartR)`} transform="rotate(8 32 40) translate(1 0)">
+            <path d={HEART} fill={`url(#${u}heartGone)`} stroke={INK} strokeOpacity=".55" strokeWidth="3.5" strokeLinejoin="round" />
           </g>
           <path d="M27 6 L22 14 L28 22 L21 31 L26 44" fill="none" stroke={INK} strokeOpacity=".55" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
         </>
       ) : (
         <>
           <path d={HEART} fill={INK} transform="translate(0 3)" />
-          <path d={HEART} fill="url(#heartRed)" stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
+          <path d={HEART} fill={`url(#${u}heartRed)`} stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
           <ellipse cx="14.5" cy="15" rx="5" ry="2.6" fill="#fff" opacity=".9" transform="rotate(-35 14.5 15)" />
         </>
       )}
@@ -214,16 +221,17 @@ export function Heart({ broken = false, size = 30 }: { broken?: boolean; size?: 
 
 /** A cartoon light bulb (a hint). `lit`: glowing yellow glass with rays; otherwise pale, unused glass. */
 export function Bulb({ lit = false, size = 30 }: { lit?: boolean; size?: number }) {
+  const u = useSvgId(); // SVG ids must be unique in the page, or a hidden copy can blank the colours
   const glass = 'M25 4 C 15 4 9 11 9 19 C 9 25 12.5 28.5 15.5 32 C 17 34 18 35.5 18 38 H32 C32 35.5 33 34 34.5 32 C 37.5 28.5 41 25 41 19 C 41 11 35 4 25 4 Z';
   return (
     <svg className={`bulb${lit ? ' lit' : ''}`} width={size} height={size} viewBox="0 0 50 50" aria-hidden="true" style={{ overflow: 'visible' }}>
       <defs>
-        <radialGradient id="bulbOn" cx=".45" cy=".4" r=".7">
+        <radialGradient id={`${u}bulbOn`} cx=".45" cy=".4" r=".7">
           <stop offset="0" stopColor="#FFFBE0" />
           <stop offset=".5" stopColor="#FFE066" />
           <stop offset="1" stopColor="#F5B31D" />
         </radialGradient>
-        <linearGradient id="bulbOff" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${u}bulbOff`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#F7F9FB" />
           <stop offset="1" stopColor="#DCE3EA" />
         </linearGradient>
@@ -233,7 +241,7 @@ export function Bulb({ lit = false, size = 30 }: { lit?: boolean; size?: number 
           <path d="M25 -5 V-1" /><path d="M9 0 L11.5 3" /><path d="M41 0 L38.5 3" />
         </g>
       )}
-      <path d={glass} fill={lit ? 'url(#bulbOn)' : 'url(#bulbOff)'} stroke={INK} strokeOpacity={lit ? 1 : 0.4} strokeWidth="3.2" strokeLinejoin="round" />
+      <path d={glass} fill={lit ? `url(#${u}bulbOn)` : `url(#${u}bulbOff)`} stroke={INK} strokeOpacity={lit ? 1 : 0.4} strokeWidth="3.2" strokeLinejoin="round" />
       {lit && <path d="M20 30 Q 22 22 25 27 Q 28 22 30 30" fill="none" stroke="#E08A00" strokeWidth="2.2" strokeLinecap="round" />}
       {lit && <ellipse cx="18" cy="14" rx="3.6" ry="2" fill="#fff" opacity=".95" transform="rotate(-40 18 14)" />}
       <rect x="17.5" y="38" width="15" height="9" rx="2.5" fill={lit ? '#9AA6B4' : '#C9D1DA'} stroke={INK} strokeOpacity={lit ? 1 : 0.4} strokeWidth="3" />

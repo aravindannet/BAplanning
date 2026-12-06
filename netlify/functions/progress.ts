@@ -1,6 +1,7 @@
 import type { Config } from '@netlify/functions';
 import { withMongo, getProgressCollection, isMongoConfigured } from './_mongo';
 import { findTask, getPlan } from './_plan';
+import { PEEK_MS, stepLocks } from './_gate';
 import { needsParent } from '../../src/types';
 import { sendBoxComplete } from './_notify';
 
@@ -13,6 +14,9 @@ function authorized(req: Request): boolean {
   return req.headers.get('x-app-pin') === pin;
 }
 
+/** Grown-up looks that haven't run out yet. */
+const livePeeks = (peeks?: { to: string; until: number }[]) => (peeks ?? []).filter((x) => x.until > Date.now());
+
 export default withMongo(async (req: Request): Promise<Response> => {
   if (!authorized(req)) return json({ error: 'pin_required' }, 401);
   if (!isMongoConfigured()) return json({ error: 'MONGODB_URI is not configured' }, 503);
@@ -23,11 +27,11 @@ export default withMongo(async (req: Request): Promise<Response> => {
     const level = new URL(req.url).searchParams.get('level') ?? '';
     if (!getPlan(level)) return json({ error: 'unknown level' }, 400);
     const doc = await col.findOne({ _id: `L${level}` });
-    return json({ done: doc?.done ?? [] });
+    return json({ done: doc?.done ?? [], peeks: livePeeks(doc?.peeks), unlockAll: process.env.UNLOCK_ALL === '1' }); // unlockAll: local testing only
   }
 
   if (req.method === 'POST') {
-    let body: { level?: unknown; taskId?: unknown; chapter?: unknown; done?: unknown; passcode?: unknown };
+    let body: { level?: unknown; taskId?: unknown; chapter?: unknown; done?: unknown; passcode?: unknown; peek?: unknown };
     try {
       body = await req.json();
     } catch {
@@ -63,14 +67,33 @@ export default withMongo(async (req: Request): Promise<Response> => {
     }
     const found = findTask(plan, taskId);
     if (!found) return json({ error: 'unknown task' }, 400);
+    const { box, chapter } = found;
+    const id = `L${level}`;
+    // Grown-up look (view only, changes no ticks): `peek: true` opens a locked card's problems and Learn for
+    // looking (parent passcode) until it expires; `peek: false` locks it again at once (no passcode needed).
+    if (body.peek !== undefined) {
+      const open = body.peek === true;
+      if (open) {
+        const code = process.env.CHAPTER_PASSCODE;
+        if (code && String(body.passcode ?? '') !== code) return json({ error: 'wrong_passcode' }, 403);
+      }
+      const others = livePeeks((await col.findOne({ _id: id }))?.peeks).filter((x) => x.to !== taskId);
+      const peeks = open ? [...others, { to: taskId, until: Date.now() + PEEK_MS }] : others;
+      await col.updateOne({ _id: id }, { $set: { peeks }, $setOnInsert: { done: [], notified: [] } }, { upsert: true });
+      return json({ peeks });
+    }
     // Guide reading and online practice can't be checked by the app: the kid shows their work and a parent
     // ticks (or unticks) it with the passcode. Book practice is ticked by the kid once its problems are solved.
     if (needsParent(found.task.type)) {
       const code = process.env.CHAPTER_PASSCODE;
       if (code && String(body.passcode ?? '') !== code) return json({ error: 'wrong_passcode' }, 403);
     }
+    // cards are done in order (UNLOCK_ALL is for local testing only); unticking is always allowed
+    const current = await col.findOne({ _id: id });
+    if (done && process.env.UNLOCK_ALL !== '1' && stepLocks(chapter, new Set(current?.done ?? [])).has(taskId)) {
+      return json({ error: 'locked' }, 403);
+    }
 
-    const id = `L${level}`;
     const now = new Date().toISOString();
     const updated = await col.findOneAndUpdate(
       { _id: id },
@@ -83,7 +106,6 @@ export default withMongo(async (req: Request): Promise<Response> => {
 
     let completedBox: string | null = null;
     let emailed = false;
-    const { box, chapter } = found;
     if (done && box.tasks.every((t) => doneIds.has(t.id))) {
       completedBox = box.id;
       // Claim the notification atomically: only the request that flips `notified` sends the email,
