@@ -168,6 +168,44 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
 
   const pct = (doneCount / chapter.boxes.length) * 100;
 
+  // Back / Next (buttons and phone swipes); `back` makes the new box slide in from the left
+  const [back, setBack] = useState(false);
+  const go = (dir: -1 | 1) => {
+    const t = dir < 0 ? prev : next;
+    if (!t) return;
+    setBack(dir < 0);
+    onNavigate(level, t.c, t.b);
+  };
+  const goRef = useRef(go);
+  goRef.current = go;
+
+  // Phones: swipe left for the next box, right for the previous one (across chapters, like the buttons).
+  // Only a quick, mostly sideways swipe counts, so scrolling the page up and down is never taken for one.
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el || typeof matchMedia !== 'function') return;
+    const phone = matchMedia('(max-width: 600px), (max-height: 500px)');
+    let x0 = 0, y0 = 0, t0 = 0, on = false;
+    const start = (e: TouchEvent) => {
+      on = phone.matches && e.touches.length === 1
+        && !(e.target as Element | null)?.closest?.('nav, .strip, .pz, input, textarea, select, .overlay');
+      if (!on) return;
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+    };
+    const end = (e: TouchEvent) => {
+      if (!on) return;
+      on = false;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - x0, dy = t.clientY - y0;
+      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - t0 > 700) return;
+      goRef.current(dx < 0 ? 1 : -1);
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchend', end, { passive: true });
+    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchend', end); };
+  }, []);
+
   // On narrow screens the chapter list is a sideways-scrolling strip: bring the current chapter to the middle,
   // so the next chapters show without scrolling by hand. (Only scrolls the strip, never the page.)
   const navRef = useRef<HTMLElement>(null);
@@ -217,8 +255,8 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
         <Beast className="side-beast" />
       </aside>
 
-      <main className="main">
-        <div className="content">
+      <main className="main" ref={mainRef}>
+        <div className={`content${back ? ' from-left' : ''}`}>
           <header className="banner">
             <button className="menu-ic" onClick={() => onNavigate(null)} aria-label="Back to levels">☰</button>
             <div className="banner-titles">
@@ -260,8 +298,8 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
         </div>
 
         <div className="track">
-          <button className="bn" disabled={!prev} onClick={() => prev && onNavigate(level, prev.c, prev.b)}>‹ Back</button>
-          <button className={`bn next${complete ? ' go' : ''}`} disabled={!next} onClick={() => next && onNavigate(level, next.c, next.b)}>
+          <button className="bn" disabled={!prev} onClick={() => go(-1)}>‹ Back</button>
+          <button className={`bn next${complete ? ' go' : ''}`} disabled={!next} onClick={() => go(1)}>
             Next box ›
           </button>
         </div>

@@ -1082,3 +1082,7 @@ nav { gap: 3px; }
 /* no visible scrollbars on the navigation (the strip and panel still scroll by swipe or wheel) */
 nav, .sidebar { scrollbar-width: none !important; -ms-overflow-style: none; }
 nav::-webkit-scrollbar, .sidebar::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* going back a box (Back button or a swipe to the right): the box slides in from the left */
+@keyframes box-in-left { from { opacity: 0; transform: translateX(-48px) scale(.97); } to { opacity: 1; transform: none; } }
+.content.from-left .paper { animation-name: box-in-left; }
