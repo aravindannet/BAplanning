@@ -116,7 +116,7 @@ export function ProblemDialog({ level, chapter, n, list, onSolved, onReset, vers
   // The problem must fit on screen without scrolling: step the size down until it does (the solution
   // panel, once opened, may scroll). Re-fit when the content or the window changes.
   const dlg = useRef<HTMLDivElement>(null);
-  useSwipeToClose(dlg, onClose); // phones: pull the window down to close it
+  useSwipeToClose(dlg, onClose); // phones and iPad: pull the window down to close it
   const [fit, setFit] = useState(0);
   const [fitEpoch, setFitEpoch] = useState(0);
   // rough-note page: the window flips over like a card

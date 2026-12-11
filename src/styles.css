@@ -1145,3 +1145,16 @@ nav::-webkit-scrollbar, .sidebar::-webkit-scrollbar { display: none; width: 0; h
   .overlay { overscroll-behavior: contain; }
   html:has(.overlay), body:has(.overlay) { overflow: hidden; overscroll-behavior: none; }
 }
+
+/* ---------- iPad (touch screen, larger than a phone): every window rests on the bottom of the screen, all four
+   corners rounded, any free space above it. The window is pushed down with margin-top: auto (not align-items: end),
+   so a window taller than the screen still scrolls to its top instead of being cut off there. --kb is the height
+   the on-screen keyboard covers (set by useSwipeToClose), so a typed answer stays above the keyboard. ---------- */
+@media (hover: none) and (pointer: coarse) and (min-width: 601px) and (min-height: 501px) {
+  .overlay { align-items: start; padding-top: 96px; padding-bottom: calc(18px + var(--kb, 0px)); overscroll-behavior: contain; }
+  .overlay:has(.dialog.problem), .overlay:has(.dialog.learn) { padding-top: 12px; }
+  .overlay > .dialog { margin-top: auto; }
+  .dialog.problem { max-height: calc(100dvh - 30px - var(--kb, 0px)); }
+  .dialog.learn { max-height: calc(100dvh - 30px - var(--kb, 0px)); }
+  html:has(.overlay), body:has(.overlay) { overflow: hidden; overscroll-behavior: none; }
+}
