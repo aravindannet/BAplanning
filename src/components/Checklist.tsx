@@ -171,7 +171,7 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
 
   const pct = (doneCount / chapter.boxes.length) * 100;
 
-  // Back / Next (buttons and phone swipes); `back` makes the new box slide in from the left
+  // Back / Next (buttons and swipes); `back` makes the new box slide in from the left
   const [back, setBack] = useState(false);
   const go = (dir: -1 | 1, swipe = false) => {
     const t = dir < 0 ? prev : next;
@@ -183,13 +183,13 @@ export function Checklist({ level, chapterNo, boxNo, done, onToggle, onChapterAl
   const goRef = useRef(go);
   goRef.current = go;
 
-  // Phones: swipe left for the next box, right for the previous one (across chapters, like the buttons).
+  // Phones and the iPad (any touch screen): swipe left for the next box, right for the previous one (across chapters, like the buttons).
   // Only a quick, mostly sideways swipe counts, so scrolling the page up and down is never taken for one.
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = mainRef.current;
     if (!el || typeof matchMedia !== 'function') return;
-    const phone = matchMedia('(max-width: 600px), (max-height: 500px)');
+    const phone = matchMedia('(max-width: 600px), (max-height: 500px), (hover: none) and (pointer: coarse)');
     let x0 = 0, y0 = 0, t0 = 0, on = false;
     const start = (e: TouchEvent) => {
       on = phone.matches && e.touches.length === 1
