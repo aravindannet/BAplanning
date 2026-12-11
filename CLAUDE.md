@@ -11,6 +11,7 @@ A kid-friendly practice app for Beast Academy (Levels 4 and 5), used on an iPad 
 - **Live:** https://ba.aurafinapp.com, protected by a family PIN.
 - **Repo:** `aravindannet/BAplanning` on GitHub.
 - **Hosting:** Netlify site `baplanning-uu1i`, site id `2f3a049a-6ea8-49f9-ae8c-0aac33a4ef89`. **Every push to `main` deploys automatically.**
+- **Checking a deploy:** ask the Netlify connector, not the site or GitHub. `get-project` (site id above) gives `currentDeploy.id`, then `get-deploy` gives `state` (`ready`), `commit_ref` and `published_at`. It takes one call each; a deploy usually finishes about 20 seconds after the push. Cloud sessions can't reach `ba.aurafinapp.com` (the network proxy refuses it), and Netlify posts no commit statuses to GitHub, so polling either one just waits until it times out.
 - **Stack:** Vite + React 19 + TypeScript. Netlify Functions (v2) form the API. MongoDB Atlas (free tier, own DEV and PROD projects) is the database. Claude Haiku 5.5 writes hints.
 
 What the kid sees:
