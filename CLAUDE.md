@@ -330,7 +330,7 @@ Level 4 problems loaded (dev and prod):
 | Chapter | Book | Problems in the app | Notes |
 |---|---|---|---|
 | 4 Counting | 4B | 91–106 | the rest not scanned yet |
-| 5 Division | 4B | 144 of 147 | 97, 122, 123 not loaded (no auto-checkable answer). Interactive since Nov 2026: Division Pyramids #98–105 (boards, scans hidden), closest estimates #53–64 (tap one), circle-the-numbers #106, 107, 125, 128, 130–132, 134 (tap) |
+| 5 Division | 4B | 147 of 147 | 97 and 122 are written explanations (`explain`, judged by Haiku); 123 is a list of 8 divisors of 100 (any order, checked as text). Interactive since Nov 2026: Division Pyramids #98–105 (boards, scans hidden), closest estimates #53–64 (tap one), circle-the-numbers #106, 107, 125, 128, 130–132, 134 (tap) |
 | 6 Logic | 4B | 1–120 | 14–18 answers derived (solution pages 128–129 were missing) |
 | 7 Factors | 4C | 1–147 | complete, with hints for 140–147 from page 106 |
 | 8 Fractions (+ & −) | 4C | 1–192 | complete. Boards: mazes 87–94, constellations 125–130, sum-link 171–176. Question pictures: number lines 1–6, 19–22, hexagon 184. Book hints for every ★ problem (page 106) |

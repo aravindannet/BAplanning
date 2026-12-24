@@ -9,7 +9,7 @@ import { applyKey, eqBoxes, eqText, fracBoxes, fracText, isFracPad } from '../sr
 import { checkPuzzle, editableCells, validateSolution } from '../netlify/functions/_puzzle.ts';
 
 // [file, last problem, problems not loaded]
-const CHAPTERS = [['ba4-c5.mjs', 147, [97, 122, 123]], ['ba4-c6.mjs', 120, []], ['ba4-c7.mjs', 147, []], ['ba4-c8.mjs', 192, []], ['ba4-c9.mjs', 215, []]];
+const CHAPTERS = [['ba4-c5.mjs', 147, []], ['ba4-c6.mjs', 120, []], ['ba4-c7.mjs', 147, []], ['ba4-c8.mjs', 192, []], ['ba4-c9.mjs', 215, []]];
 
 for (const [name, count, missing] of CHAPTERS) {
   const file = new URL(`../problem-data/${name}`, import.meta.url);
