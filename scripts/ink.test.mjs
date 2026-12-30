@@ -115,16 +115,24 @@ test('it never cuts through the digits above or below', () => {
 });
 test('short lines, slanted lines, curves and cross-outs are not snapped', () => {
   assert.equal(snapToGrid(level(100, 220, 268), [], SQ), null);
-  assert.equal(snapToGrid(level(100, 350, 250, 290), [], SQ), null);
+  assert.equal(snapToGrid(level(100, 350, 240, 300), [], SQ), null);
   assert.equal(snapToGrid(look(along(80, (t) => [100 + 250 * t, 270 + 40 * Math.sin(t * 3.14)])), [], SQ), null);
   assert.equal(snapToGrid(level(100, 350, 270), [num(150, 248), num(210, 248), num(270, 248)], SQ), null);
+});
+test('lines drawn by a real hand snap too: tilted, bowed, with a hook where the pencil lands', () => {
+  assert.equal(snapToGrid(level(100, 350, 250, 285), [], SQ), 0.24, 'tilted 8 degrees');
+  assert.equal(snapToGrid(look(along(80, (t) => [100 + 250 * t, 270 + 16 * Math.sin(t * 3.14)])), [], SQ), 0.3, 'bowed');
+  const hook = [...along(8, (t) => [106 - 6 * t, 272 + 8 * t]), ...along(80, (t) => [100 + 250 * t, 280 + 6 * t])];
+  assert.equal(snapToGrid(look(hook), [], SQ), 0.3, 'hook at the start');
+  assert.equal(snapToGrid(level(100, 350, 270), [num(330, 278)], SQ), 0.24, 'a digit close to its end does not hold it');
 });
 test('a line joined to another stroke stays joined (division bar on its upright)', () => {
   const upright = look(along(30, (t) => [100, 272 + 60 * t]));
   assert.equal(snapToGrid(level(102, 350, 270), [upright], SQ), null);
 });
 test('two lines never land on top of each other', () => {
-  assert.equal(snapToGrid(level(100, 350, 312), [level(100, 350, 300)], SQ), null);
+  assert.equal(snapToGrid(level(100, 350, 312), [level(100, 350, 300)], SQ), 0.36, 'the next grid line');
+  assert.equal(snapToGrid(level(100, 350, 312), [level(100, 350, 300), level(100, 350, 360)], SQ), null, 'both taken: stays');
   assert.equal(snapToGrid(level(100, 350, 325), [level(100, 350, 300)], SQ), 0.36);
 });
 test('a snapped line is drawn flat at its saved height, and moves with the page', () => {

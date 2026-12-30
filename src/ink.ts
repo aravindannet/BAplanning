@@ -20,7 +20,8 @@ const CORNER = 1.25; // a turn sharper than this (radians) is a corner: 7, 4, <,
 const BOW = 0.06; // a line that bows less than this share of its length counts as straight (brackets bow more)
 const MAX_SHIFT = 6; // a line is never pulled further than this (4 px on the iPad)
 const BIGGEST = 180; // taller strokes are drawings, not writing
-const LEVEL = 0.12; // a line steeper than this (about 7 degrees) is not a level line
+const LEVEL = 0.2; // a line steeper than this (about 11 degrees) is not a level line
+const SNAP_BOW = 0.1; // a level line that bows less than this may still be pulled onto the grid
 const DOT = 4; // anything smaller is a dot (decimal point, ÷)
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -147,37 +148,41 @@ export const levelled = (p: Pt[], y: number): Pt[] => p.map(([x]) => [x, y * 100
 
 /**
  * Where a long level line (under a subtraction, an underline, a number line) goes so that it lies on the grid: the
- * nearest grid line that does not cut through any writing, in page-width units, or null to leave the line alone.
- * Left alone: short lines (−, =, fraction bars), slanted ones, cross-outs, and lines whose end touches another stroke
- * (a division bar on its upright, the side of a box). `others`: how everything else on the page is drawn.
+ * nearest of the two grid lines around it that does not cut through any writing, in page-width units, or null to leave
+ * the line alone. Hand-drawn lines tilt and bow a lot (measured on 3,700 real ones), so the limits are generous.
+ * Left alone: short lines (−, =, short fraction bars), clearly slanted or curved ones, cross-outs, and lines whose end
+ * meets an upright or another line (a division bar, the side of a box). `others`: how everything else is drawn.
  */
 export function snapToGrid(line: Ink, others: Ink[], square: number): number | null {
-  const sq = square * 1000, p = line.pts, a = p[0], b = p[p.length - 1], chord = dist(a, b);
-  if (line.dot || chord < sq * 2.8 || Math.abs(b[1] - a[1]) > chord * LEVEL) return null;
+  const sq = square * 1000, p = line.pts, n = p.length;
+  if (line.dot || n < 20) return null;
+  const cut = Math.round(n * 0.06); // the little hooks where the pencil lands and lifts say nothing about the line
+  const a = p[cut], b = p[n - 1 - cut], chord = dist(a, b), rise = Math.abs(b[1] - a[1]);
+  if (dist(p[0], p[n - 1]) < sq * 2.2 || rise > chord * LEVEL || rise > sq * 1.2) return null;
   let long = 0, sum = 0, off = 0;
-  p.forEach((q, i) => {
-    if (i) long += dist(p[i - 1], q);
-    sum += q[1];
-    off = Math.max(off, Math.abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / chord);
-  });
-  if (off > chord * BOW || long > chord * 1.12) return null;
-  const y = sum / p.length, x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
+  for (let i = cut; i < n - cut; i++) {
+    if (i > cut) long += dist(p[i - 1], p[i]);
+    sum += p[i][1];
+    off = Math.max(off, Math.abs((b[0] - a[0]) * (p[i][1] - a[1]) - (b[1] - a[1]) * (p[i][0] - a[0])) / chord);
+  }
+  if (off > Math.min(chord * SNAP_BOW, sq * 0.6) || long > chord * 1.15) return null;
+  const y = sum / (n - 2 * cut), { x0, x1 } = box(p);
   const near: { top: number; bottom: number; middle: number; flat: boolean }[] = [];
   for (const o of others) {
-    if (o.pts.some((q) => dist(q, a) < 10 || dist(q, b) < 10)) return null; // joined to something
-    const c = box(o.pts);
+    const c = box(o.pts), flat = c.h <= sq * 0.25;
+    const joins = flat ? c.w > sq : (c.h > sq * 0.9 && c.w < c.h * 0.35) || c.h > sq * 1.6;
+    if (joins && o.pts.some((q) => dist(q, p[0]) < 10 || dist(q, p[n - 1]) < 10)) return null;
     if (c.x1 < x0 - 2 || c.x0 > x1 + 2) continue;
-    const middle = (c.y0 + c.y1) / 2;
     const here = a[1] + ((b[1] - a[1]) * (clamp((c.x0 + c.x1) / 2, x0, x1) - a[0])) / (b[0] - a[0]); // the line's height at this stroke
-    if (c.h > sq * 0.25 && here > c.y0 + c.h * 0.2 && here < c.y1 - c.h * 0.2) return null; // it crosses it out
-    near.push({ top: c.y0, bottom: c.y1, middle: middle + (y - here), flat: c.h <= sq * 0.25 });
+    if (!flat && here > c.y0 + c.h * 0.2 && here < c.y1 - c.h * 0.2) return null; // it crosses it out
+    near.push({ top: c.y0, bottom: c.y1, middle: (c.y0 + c.y1) / 2 + (y - here), flat });
   }
   const up = Math.floor(y / sq) * sq;
-  for (const to of [up, up + sq].sort((m, n) => Math.abs(m - y) - Math.abs(n - y))) {
-    if (to <= 0 || Math.abs(to - y) > sq * 0.75) continue;
-    // writing stays on its own side of the line: at most it rests on it. Other lines and dots keep a small gap.
+  for (const to of [up, up + sq].sort((m, k) => Math.abs(m - y) - Math.abs(k - y))) {
+    if (to <= 0) continue;
+    // writing stays on its own side of the line: at most its edge touches it. Other lines and dots keep a small gap.
     const clear = near.every((o) => {
-      const gap = o.flat ? 8 : -1;
+      const gap = o.flat ? 8 : -4;
       return o.middle < y ? o.bottom + gap <= to : o.top - gap >= to;
     });
     if (clear) return Math.round(to * 10) / 10000;
