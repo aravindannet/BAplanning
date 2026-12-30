@@ -139,6 +139,28 @@ export function tidy(s: Stroke, size: number, live = false): Ink {
   return { pts: live ? line : straighten(line), w, dot: false };
 }
 
+const ROOM = 2, ROOM_ADD = 4; // squares
+/** Highest point of any stroke, in page-width units (Infinity on an empty page). */
+export const highest = (strokes: Stroke[]) => strokes.reduce((m, s) => { for (let i = 1; i < s.p.length; i += 3) if (s.p[i] < m) m = s.p[i]; return m; }, Infinity);
+/**
+ * How many blank squares to add above the writing: when it is less than 2 squares from the top of the page, enough
+ * to leave 4 (the answer of a long division goes above the first line). 0 when there is room or the page is full.
+ */
+export function roomAbove(strokes: Stroke[], square: number, lowest: number, maxY: number): number {
+  const top = highest(strokes) / square;
+  if (!(top < ROOM)) return 0;
+  const add = Math.ceil(ROOM_ADD - top);
+  return lowest + add * square <= maxY ? add : 0;
+}
+/** Moves strokes down the page (their looks too), in place: the undo list holds the same strokes. */
+export function moveDown(strokes: Iterable<Stroke>, dy: number) {
+  for (const s of strokes) {
+    s.p = s.p.map((v, i) => (i % 3 === 1 ? Math.round((v + dy) * 10000) / 10000 : v));
+    const ink = looks.get(s);
+    if (ink) looks.set(s, { ...ink, pts: ink.pts.map(([x, y]) => [x, y + dy * 1000]) });
+  }
+}
+
 // A stroke keeps the look it got when it was written (or loaded), so erasing or undoing never changes its neighbours.
 const looks = new WeakMap<Stroke, Ink>();
 export const keepLook = (s: Stroke, size: number) => void looks.set(s, tidy(s, size));

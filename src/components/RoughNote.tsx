@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fetchScratch, saveScratch } from '../api';
 import { newer, thin, type ScratchData, type Stroke } from '../../netlify/functions/_scratch';
-import { DEFAULT_SIZE, keepLook, pageLooks, tidy, writingSize, type Ink } from '../ink';
+import { DEFAULT_SIZE, highest, keepLook, moveDown, pageLooks, roomAbove, tidy, writingSize, type Ink } from '../ink';
 
 const COLORS = [
   { c: '#1e2a3a', name: 'Navy' },
@@ -12,6 +12,8 @@ const WIDTHS = [{ w: 2.2, name: 'Thin' }, { w: 4.5, name: 'Thick' }];
 const SAVE_DELAY = 1500;
 const KEEPALIVE_LIMIT = 60_000; // browsers refuse keepalive bodies over 64 KB; the local copy covers bigger pages
 const MAX_Y = 4.9; // the page can grow to 4.9 page-widths tall (the server accepts up to 5)
+/** The grid: 16 squares across, so one digit fits in one square on the iPad (never under 28 px on phones). */
+const squarePx = (w: number) => Math.max(28, Math.round(w / 16));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 /** Lowest point of any stroke, in page-width units. */
 const lowest = (strokes: Stroke[]) => strokes.reduce((m, s) => { for (let i = 1; i < s.p.length; i += 3) if (s.p[i] > m) m = s.p[i]; return m; }, 0);
@@ -86,6 +88,7 @@ type Action = { add: Stroke } | { erased: { i: number; s: Stroke }[] };
 export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; chapter: number; n: number; hint?: string; onBack: () => void }) {
   const id = `${level}-c${chapter}-${n}`;
   const wrap = useRef<HTMLDivElement>(null);
+  const spacer = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<HTMLCanvasElement>(null); // on top: only the stroke being written, redrawn as it is smoothed
   const strokes = useRef<Stroke[]>([]);
@@ -131,10 +134,12 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
   }, [layer, redrawLive]);
 
   // always a blank screen of room below the lowest stroke (up to the page limit)
-  const grow = useCallback(() => {
+  const pageHeight = () => {
     const { w, h } = size.current;
-    if (!w) return;
-    setPageH(Math.round(Math.min(MAX_Y * w, Math.max(h, lowest(strokes.current) * w + h))));
+    return Math.round(Math.min(MAX_Y * w, Math.max(h, lowest(strokes.current) * w + h)));
+  };
+  const grow = useCallback(() => {
+    if (size.current.w) setPageH(pageHeight());
   }, []);
 
   const onScroll = useCallback(() => {
@@ -145,6 +150,20 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
   }, [redraw]);
   useLayoutEffect(onScroll, [pageH, onScroll]);
 
+  /** Adds blank squares above when the writing is close to the top: everything moves down the page. */
+  const makeRoom = useCallback(() => {
+    const { w } = size.current;
+    if (!w) return 0;
+    const sq = squarePx(w);
+    const px = roomAbove(strokes.current, sq / w, lowest(strokes.current), MAX_Y) * sq;
+    if (px) {
+      const all = new Set(strokes.current);
+      for (const a of undo.current) for (const s of 'add' in a ? [a.add] : a.erased.map((x) => x.s)) all.add(s);
+      moveDown(all, px / w);
+    }
+    return px;
+  }, []);
+
   // size the canvas to the visible page (sharp on retina)
   useLayoutEffect(() => {
     const el = wrap.current, cv = canvas.current;
@@ -153,6 +172,7 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
       const w = el.clientWidth, h = el.clientHeight;
       const dpr = window.devicePixelRatio || 1;
       size.current = { w, h };
+      el.style.setProperty('--sq', `${squarePx(w)}px`);
       for (const c of [cv, live.current!]) {
         c.width = Math.round(w * dpr);
         c.height = Math.round(h * dpr);
@@ -216,6 +236,7 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
         const best = newer(server && server.updatedAt ? server : null, local);
         strokes.current = best?.strokes ?? [];
         updatedAt.current = best?.updatedAt ?? 0;
+        makeRoom(); // a note from before pages had room above
         grow();
         redraw();
         if (best && best === local && (!server || local!.updatedAt > server.updatedAt)) {
@@ -226,7 +247,7 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
     return () => {
       live = false;
     };
-  }, [id, level, chapter, n, redraw, grow, push]);
+  }, [id, level, chapter, n, redraw, grow, makeRoom, push]);
 
   const changed = useCallback(() => {
     updatedAt.current = Math.max(Date.now(), updatedAt.current + 1);
@@ -354,6 +375,12 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
     if (usual) writeSize(usual);
     undo.current.push({ add: s });
     setCanUndo(true);
+    const added = makeRoom();
+    if (added && wrap.current && spacer.current) {
+      // the page grew above: scroll down by the same amount in the same frame, so nothing moves on the screen
+      spacer.current.style.height = `${Math.max(0, pageHeight() - size.current.h)}px`;
+      wrap.current.scrollTop += added;
+    }
     redraw();
     changed();
   };
@@ -411,7 +438,7 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
             />
             <canvas ref={live} className="rough-live" aria-hidden="true" />
           </div>
-          <div className="rough-spacer" style={{ height: Math.max(0, pageH - size.current.h) }} />
+          <div className="rough-spacer" ref={spacer} style={{ height: Math.max(0, pageH - size.current.h) }} />
         </div>
         <div className="rough-scroll">
           <button type="button" aria-label="Scroll up" disabled={edge.top} onClick={() => scrollBy(-size.current.h * 0.8)}>▲</button>
@@ -440,7 +467,8 @@ export function RoughThumb({ level, chapter, n }: { level: number; chapter: numb
         const best = newer(server && server.updatedAt ? server : null, local);
         if (!live || !best?.strokes.length || !cv.current) return;
         setHas(true);
-        const maxY = Math.max(0.4, lowest(best.strokes)) + 0.03;
+        const top = highest(best.strokes) - 0.03; // without the blank rows above the writing
+        const maxY = Math.max(0.4, lowest(best.strokes) - top) + 0.03;
         const W = Math.round(360 * Math.min(1, 480 / (360 * maxY))); // a tall page is shrunk to fit, not cut off
         const H = Math.round(W * maxY);
         const dpr = window.devicePixelRatio || 1;
@@ -449,7 +477,7 @@ export function RoughThumb({ level, chapter, n }: { level: number; chapter: numb
         cv.current.style.width = `${W}px`;
         cv.current.style.height = `${H}px`;
         const ctx = cv.current.getContext('2d')!;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, -top * W * dpr);
         paint(ctx, best.strokes, W);
       });
     return () => {

@@ -491,10 +491,10 @@ textarea.explain { flex: 1; font: 500 20px/1.4 var(--sans); padding: 12px 14px; 
 .rough-status.rs-local { color: var(--brick); }
 .rough-area { flex: 1; min-height: 0; position: relative; display: flex; }
 /* the page scrolls (it grows as the kid writes); the canvas stays on the visible part and is redrawn on scroll */
-.rough-page { flex: 1; min-height: 0; position: relative; border: 3px solid var(--navy); border-radius: 12px; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain;
+.rough-page { flex: 1; min-height: 0; position: relative; border: 3px solid var(--navy); border-radius: 12px; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable; overscroll-behavior: contain;
   background-color: #fffdf6;
   background-image: linear-gradient(#e7ecf3 1px, transparent 1px), linear-gradient(90deg, #e7ecf3 1px, transparent 1px);
-  background-size: 28px 28px; background-attachment: local; }
+  background-size: var(--sq, 42px) var(--sq, 42px); background-attachment: local; }
 .rough-sheet { position: sticky; top: 0; }
 .rough-page canvas { touch-action: none; cursor: crosshair; display: block; }
 .rough-page .rough-live { position: absolute; inset: 0; pointer-events: none; }

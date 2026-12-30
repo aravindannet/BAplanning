@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageLooks, smooth, straighten, tidy, writingSize } from '../src/ink.ts';
+import { highest, moveDown, pageLooks, roomAbove, smooth, straighten, tidy, writingSize } from '../src/ink.ts';
 
 // strokes in "units" (thousandths of the page width) -> the saved form
 const stroke = (pts, w = 4.5) => ({ c: '#1e2a3a', w, p: pts.flatMap(([x, y]) => [x / 1000, y / 1000, 0.5]) });
@@ -79,4 +79,19 @@ test('odd strokes draw without errors', () => {
   for (const pts of [[[0, 0]], [[5, 5], [5, 5]], [[5, 5], [5, 5], [5, 5]], [[0, 0], [1000, 4900]], [[5, 5], [60, 5], [5, 5]]]) {
     for (const live of [true, false]) assert.ok(tidy(stroke(pts), 40, live).pts.flat().every(Number.isFinite));
   }
+});
+test('writing near the top gets four blank squares above, once', () => {
+  const sq = 1 / 16;
+  const at = (y) => [stroke([[100, y], [120, y + 30]])];
+  assert.equal(roomAbove([], sq, 0, 4.9), 0, 'an empty page stays as it is');
+  assert.equal(roomAbove(at(300), sq, 0.33, 4.9), 0);
+  const page = at(20), before = pageLooks(page)[0];
+  const add = roomAbove(page, sq, 0.05, 4.9);
+  assert.equal(add, 4);
+  moveDown(page, add * sq);
+  assert.ok(Math.abs(highest(page) - (0.02 + 4 * sq)) < 1e-4);
+  assert.equal(roomAbove(page, sq, 0.3, 4.9), 0, 'not again');
+  const after = pageLooks(page)[0];
+  after.pts.forEach((q, i) => assert.ok(q[0] === before.pts[i][0] && Math.abs(q[1] - before.pts[i][1] - 250) < 1e-6));
+  assert.equal(roomAbove(at(20), sq, 4.8, 4.9), 0, 'a full page cannot grow');
 });
