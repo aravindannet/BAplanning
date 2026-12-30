@@ -55,6 +55,7 @@ What the kid sees:
   - The page scrolls and grows: there is always one blank screen below the lowest writing, up to 4.9 page-widths (about 7 iPad screens).
   - **Room above** (Dec 2026): when the writing comes within 2 squares of the top (after a stroke, or when an older note opens), 4 blank squares are added above it, so the answer of a long division fits. All strokes (also those in the undo list) are moved down the page (`roomAbove`, `moveDown` in `ink.ts`) and the page scrolls by the same amount in the same frame, so nothing moves on the screen; saved notes keep the same format. It needs `overflow-anchor: none`, or Chrome's scroll anchoring adds a pixel.
   - **Grid:** 16 squares across (43 px on the iPad, never under 28 px on phones; `squarePx`, CSS `--sq`), so one digit fits in one square.
+  - **Long lines snap to the grid** (Dec 2026, the user asked; `snapToGrid` in `ink.ts`): when the pencil lifts, a nearly level line of about 3 squares or longer glides (220 ms) onto the nearest grid line that doesn't cut through writing (digits may rest on it), never more than ¾ of a square, and is drawn flat. Left alone: short lines (−, =, fraction bars), slanted lines, cross-outs, lines whose end touches another stroke (a division bar on its upright), and lines with writing on both sides. Digits never snap. The height is decided once and saved as `y` on the stroke (the drawn points in `p` are kept), so reopening never moves it; lines in older notes have no `y` and stay as they were. The eraser hits strokes where they are shown, not where they were drawn.
   - Scrolling: two fingers (before any pencil use, one finger draws); one finger once a pencil has been used (palm rejection); the ▲/▼ buttons; the mouse wheel.
   - The pen starts **thick** (the user asked for it); Thin is one tap away.
   - **Quiet handwriting cleanup** (`src/ink.ts`, Dec 2026): strokes are *drawn* tidier than written, without the kid noticing: shake smoothed, thickness even (no pressure) and thinner for small writing so the loops of 6, 8, 9 stay open, nearly straight lines (fraction bars, −, +, =) pulled straight between their own ends when the pencil lifts, by at most 4 px. The tilt is kept; brackets, < > and corners are left alone. **The saved strokes stay as written**, so old notes look better too and the cleanup can be removed or changed without touching data. It never reads digits: recognising them and nudging their shape was tried on 320 real digits and dropped (1–2% misreads, more than half skipped, little gain).
@@ -134,7 +135,7 @@ Writing production by hand needs firecall, backups use `beastacademy-prod-backup
 | `problems` | `4-c7-12` | one problem (see below) |
 | `problem_images` | `4-c7-69-q1`, `4-c7-learn-24` | JPEG crops (question pictures, Learn pages) |
 | `problem_state` | `4-c7-12`, `learn-<taskId>` | the kid's tries, history, hints, stars, solved; Learn done |
-| `scratch` | `4-c7-12` | rough-note strokes (never deleted) |
+| `scratch` | `4-c7-12` | rough-note strokes `{ c, w, p, y? }` (never deleted) |
 
 A problem document (`ProblemDoc` in `_mongo.ts`):
 

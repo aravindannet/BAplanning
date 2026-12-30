@@ -20,6 +20,7 @@ const CORNER = 1.25; // a turn sharper than this (radians) is a corner: 7, 4, <,
 const BOW = 0.06; // a line that bows less than this share of its length counts as straight (brackets bow more)
 const MAX_SHIFT = 6; // a line is never pulled further than this (4 px on the iPad)
 const BIGGEST = 180; // taller strokes are drawings, not writing
+const LEVEL = 0.12; // a line steeper than this (about 7 degrees) is not a level line
 const DOT = 4; // anything smaller is a dot (decimal point, ÷)
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -32,7 +33,7 @@ const points = (s: Stroke): Pt[] => {
 const box = (p: Pt[]) => {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const [x, y] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  return { w: x1 - x0, h: y1 - y0 };
+  return { w: x1 - x0, h: y1 - y0, x0, x1, y0, y1 };
 };
 
 /** Evenly spaced points (1 unit apart) along the line; the first and last points are kept. */
@@ -136,7 +137,52 @@ export function tidy(s: Stroke, size: number, live = false): Ink {
   const b = box(p);
   if (Math.max(b.w, b.h) < DOT) return { pts: [p[0]], w: live ? w : w * 1.25, dot: true };
   const line = smooth(p, clamp(size * SHAKE, 1.3, 5));
-  return { pts: live ? line : straighten(line), w, dot: false };
+  if (live) return { pts: line, w, dot: false };
+  const pts = straighten(line);
+  return { pts: s.y === undefined ? pts : levelled(pts, s.y), w, dot: false };
+}
+
+/** The line drawn flat at this height (page-width units). */
+export const levelled = (p: Pt[], y: number): Pt[] => p.map(([x]) => [x, y * 1000]);
+
+/**
+ * Where a long level line (under a subtraction, an underline, a number line) goes so that it lies on the grid: the
+ * nearest grid line that does not cut through any writing, in page-width units, or null to leave the line alone.
+ * Left alone: short lines (−, =, fraction bars), slanted ones, cross-outs, and lines whose end touches another stroke
+ * (a division bar on its upright, the side of a box). `others`: how everything else on the page is drawn.
+ */
+export function snapToGrid(line: Ink, others: Ink[], square: number): number | null {
+  const sq = square * 1000, p = line.pts, a = p[0], b = p[p.length - 1], chord = dist(a, b);
+  if (line.dot || chord < sq * 2.8 || Math.abs(b[1] - a[1]) > chord * LEVEL) return null;
+  let long = 0, sum = 0, off = 0;
+  p.forEach((q, i) => {
+    if (i) long += dist(p[i - 1], q);
+    sum += q[1];
+    off = Math.max(off, Math.abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / chord);
+  });
+  if (off > chord * BOW || long > chord * 1.12) return null;
+  const y = sum / p.length, x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
+  const near: { top: number; bottom: number; middle: number; flat: boolean }[] = [];
+  for (const o of others) {
+    if (o.pts.some((q) => dist(q, a) < 10 || dist(q, b) < 10)) return null; // joined to something
+    const c = box(o.pts);
+    if (c.x1 < x0 - 2 || c.x0 > x1 + 2) continue;
+    const middle = (c.y0 + c.y1) / 2;
+    const here = a[1] + ((b[1] - a[1]) * (clamp((c.x0 + c.x1) / 2, x0, x1) - a[0])) / (b[0] - a[0]); // the line's height at this stroke
+    if (c.h > sq * 0.25 && here > c.y0 + c.h * 0.2 && here < c.y1 - c.h * 0.2) return null; // it crosses it out
+    near.push({ top: c.y0, bottom: c.y1, middle: middle + (y - here), flat: c.h <= sq * 0.25 });
+  }
+  const up = Math.floor(y / sq) * sq;
+  for (const to of [up, up + sq].sort((m, n) => Math.abs(m - y) - Math.abs(n - y))) {
+    if (to <= 0 || Math.abs(to - y) > sq * 0.75) continue;
+    // writing stays on its own side of the line: at most it rests on it. Other lines and dots keep a small gap.
+    const clear = near.every((o) => {
+      const gap = o.flat ? 8 : -1;
+      return o.middle < y ? o.bottom + gap <= to : o.top - gap >= to;
+    });
+    if (clear) return Math.round(to * 10) / 10000;
+  }
+  return null;
 }
 
 const ROOM = 2, ROOM_ADD = 4; // squares
@@ -156,6 +202,7 @@ export function roomAbove(strokes: Stroke[], square: number, lowest: number, max
 export function moveDown(strokes: Iterable<Stroke>, dy: number) {
   for (const s of strokes) {
     s.p = s.p.map((v, i) => (i % 3 === 1 ? Math.round((v + dy) * 10000) / 10000 : v));
+    if (s.y !== undefined) s.y = Math.round((s.y + dy) * 10000) / 10000;
     const ink = looks.get(s);
     if (ink) looks.set(s, { ...ink, pts: ink.pts.map(([x, y]) => [x, y + dy * 1000]) });
   }
@@ -163,7 +210,13 @@ export function moveDown(strokes: Iterable<Stroke>, dy: number) {
 
 // A stroke keeps the look it got when it was written (or loaded), so erasing or undoing never changes its neighbours.
 const looks = new WeakMap<Stroke, Ink>();
-export const keepLook = (s: Stroke, size: number) => void looks.set(s, tidy(s, size));
+export const keepLook = (s: Stroke, size: number) => {
+  const ink = tidy(s, size);
+  looks.set(s, ink);
+  return ink;
+};
+/** Changes how a stroke is drawn from now on (a line gliding to the grid). */
+export const setLook = (s: Stroke, ink: Ink) => void looks.set(s, ink);
 /** The looks of a whole page. A stroke seen for the first time is sized by the writing just before and after it. */
 export function pageLooks(strokes: Stroke[], fallback = DEFAULT_SIZE): Ink[] {
   let whole: number | null | undefined;

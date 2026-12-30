@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { highest, moveDown, pageLooks, roomAbove, smooth, straighten, tidy, writingSize } from '../src/ink.ts';
+import { highest, moveDown, pageLooks, roomAbove, smooth, snapToGrid, straighten, tidy, writingSize } from '../src/ink.ts';
 
 // strokes in "units" (thousandths of the page width) -> the saved form
 const stroke = (pts, w = 4.5) => ({ c: '#1e2a3a', w, p: pts.flatMap(([x, y]) => [x / 1000, y / 1000, 0.5]) });
@@ -94,4 +94,44 @@ test('writing near the top gets four blank squares above, once', () => {
   const after = pageLooks(page)[0];
   after.pts.forEach((q, i) => assert.ok(q[0] === before.pts[i][0] && Math.abs(q[1] - before.pts[i][1] - 250) < 1e-6));
   assert.equal(roomAbove(at(20), sq, 4.8, 4.9), 0, 'a full page cannot grow');
+});
+
+// ---- lines pulled onto the grid (squares of 60 units: grid lines at 240, 300, 360…) ----
+const SQ = 0.06;
+const look = (pts) => tidy(stroke(pts), 45);
+const level = (x0, x1, y0, y1 = y0) => look(along(80, (t) => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]));
+const num = (x, top, h = 45) => look(along(40, (t) => [x + h * 0.3 * Math.sin(t * 6.283), top + h / 2 - (h / 2) * Math.cos(t * 6.283)]));
+test('a long line in the middle of a square goes to the nearest free grid line', () => {
+  assert.equal(snapToGrid(level(100, 350, 275), [], SQ), 0.3);
+  assert.equal(snapToGrid(level(100, 350, 262), [], SQ), 0.24);
+  assert.equal(snapToGrid(level(100, 350, 255, 275), [], SQ), 0.24, 'slightly tilted');
+});
+test('it never cuts through the digits above or below', () => {
+  const above = [num(150, 210), num(210, 210), num(270, 212)]; // down to about 255, past the grid line at 240
+  assert.equal(snapToGrid(level(100, 350, 268), above, SQ), 0.3, 'down, although up is nearer');
+  assert.equal(snapToGrid(level(100, 350, 268), [...above, num(200, 280)], SQ), null, 'writing on both sides: stays');
+  assert.equal(snapToGrid(level(100, 350, 256), [num(150, 194), num(210, 194)], SQ), 0.24, 'digits may rest on it');
+  assert.equal(snapToGrid(level(100, 350, 268), [num(600, 215)], SQ), 0.24, 'writing further along does not matter');
+});
+test('short lines, slanted lines, curves and cross-outs are not snapped', () => {
+  assert.equal(snapToGrid(level(100, 220, 268), [], SQ), null);
+  assert.equal(snapToGrid(level(100, 350, 250, 290), [], SQ), null);
+  assert.equal(snapToGrid(look(along(80, (t) => [100 + 250 * t, 270 + 40 * Math.sin(t * 3.14)])), [], SQ), null);
+  assert.equal(snapToGrid(level(100, 350, 270), [num(150, 248), num(210, 248), num(270, 248)], SQ), null);
+});
+test('a line joined to another stroke stays joined (division bar on its upright)', () => {
+  const upright = look(along(30, (t) => [100, 272 + 60 * t]));
+  assert.equal(snapToGrid(level(102, 350, 270), [upright], SQ), null);
+});
+test('two lines never land on top of each other', () => {
+  assert.equal(snapToGrid(level(100, 350, 312), [level(100, 350, 300)], SQ), null);
+  assert.equal(snapToGrid(level(100, 350, 325), [level(100, 350, 300)], SQ), 0.36);
+});
+test('a snapped line is drawn flat at its saved height, and moves with the page', () => {
+  const s = { ...stroke(along(80, (t) => [100 + 250 * t, 265 + 8 * t])), y: 0.3 };
+  assert.ok(pageLooks([s])[0].pts.every((q) => q[1] === 300));
+  moveDown([s], 0.24);
+  assert.equal(s.y, 0.54);
+  assert.ok(pageLooks([s])[0].pts.every((q) => Math.abs(q[1] - 540) < 1e-6));
+  assert.ok(Math.abs(s.p[1] - 0.505) < 1e-9, 'the line as drawn is kept too');
 });

@@ -4,7 +4,8 @@
 export interface Stroke {
   c: string; // colour
   w: number; // base width, in page-width units ×1000
-  p: number[]; // flat list: x, y, pressure, x, y, pressure, ...
+  p: number[]; // flat list: x, y, pressure, x, y, pressure, ... (always as the kid drew it)
+  y?: number; // a long level line that was pulled onto the grid: the height it is drawn at
 }
 export interface ScratchData {
   strokes: Stroke[];
@@ -41,10 +42,11 @@ export function sanitize(data: unknown): ScratchData | null {
   const strokes: Stroke[] = [];
   for (const s of d.strokes) {
     if (!s || typeof s !== 'object') return null;
-    const { c, w, p } = s as Stroke;
+    const { c, w, p, y } = s as Stroke;
     if (!COLORS.has(c) || typeof w !== 'number' || !(w > 0 && w <= 20) || !Array.isArray(p) || p.length < 3 || p.length % 3) return null;
     if (!p.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= -0.05 && v <= 5)) return null;
-    strokes.push({ c, w: r3(w), p: roundPoints(p) });
+    const snapped = typeof y === 'number' && y >= 0 && y <= 5; // anything else is dropped: the line is drawn as written
+    strokes.push({ c, w: r3(w), p: roundPoints(p), ...(snapped ? { y: r4(y) } : {}) });
   }
   const out = { strokes, updatedAt: Math.round(d.updatedAt) };
   return JSON.stringify(out).length <= MAX_BYTES ? out : null;

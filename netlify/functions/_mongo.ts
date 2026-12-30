@@ -126,7 +126,7 @@ export const problemStateCol = async (): Promise<Collection<ProblemStateDoc>> =>
 /** A rough-note page for one problem: strokes scaled to the page width (see _scratch.ts). */
 export interface ScratchDoc {
   _id: string; // `${level}-c${chapter}-${n}`
-  strokes: { c: string; w: number; p: number[] }[];
+  strokes: { c: string; w: number; p: number[]; y?: number }[];
   updatedAt: number;
 }
 export const scratchCol = async (): Promise<Collection<ScratchDoc>> => (await getDb()).collection<ScratchDoc>('scratch');

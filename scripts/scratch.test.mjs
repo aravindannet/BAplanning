@@ -39,3 +39,8 @@ test('a tall page (scrolled rough note) and points at the page edges are accepte
   // an unclamped point dragged off the left edge would sink the whole save
   assert.equal(sanitize({ updatedAt: 7, strokes: [{ c: '#d13b3b', w: 4.5, p: [-0.2, 0.1, 0.5] }] }), null);
 });
+test('the height of a line pulled onto the grid is kept; a bad one is dropped, not refused', () => {
+  const s = { c: '#1e2a3a', w: 4.5, p: [0.1, 0.2, 0.5, 0.6, 0.2, 0.5] };
+  assert.deepEqual(sanitize({ updatedAt: 5, strokes: [{ ...s, y: 0.25 }] }).strokes, [{ ...s, y: 0.25 }]);
+  for (const y of [-1, 9, NaN, '0.2', null, undefined]) assert.deepEqual(sanitize({ updatedAt: 5, strokes: [{ ...s, y }] }).strokes, [s]);
+});

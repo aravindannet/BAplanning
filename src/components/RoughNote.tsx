@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fetchScratch, saveScratch } from '../api';
 import { newer, thin, type ScratchData, type Stroke } from '../../netlify/functions/_scratch';
-import { DEFAULT_SIZE, highest, keepLook, moveDown, pageLooks, roomAbove, tidy, writingSize, type Ink } from '../ink';
+import { DEFAULT_SIZE, highest, keepLook, levelled, moveDown, pageLooks, roomAbove, setLook, snapToGrid, tidy, writingSize, type Ink } from '../ink';
 
 const COLORS = [
   { c: '#1e2a3a', name: 'Navy' },
@@ -10,6 +10,7 @@ const COLORS = [
 ];
 const WIDTHS = [{ w: 2.2, name: 'Thin' }, { w: 4.5, name: 'Thick' }];
 const SAVE_DELAY = 1500;
+const GLIDE = 220; // ms for a line to slide onto the grid
 const KEEPALIVE_LIMIT = 60_000; // browsers refuse keepalive bodies over 64 KB; the local copy covers bigger pages
 const MAX_Y = 4.9; // the page can grow to 4.9 page-widths tall (the server accepts up to 5)
 /** The grid: 16 squares across, so one digit fits in one square on the iPad (never under 28 px on phones). */
@@ -111,6 +112,7 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
   const [showHint, setShowHint] = useState(false);
   const touches = useRef(new Map<number, number>()); // finger id -> last y, for finger scrolling
   const scrolling = useRef(false);
+  const glide = useRef<{ frame: number; end: () => void } | null>(null); // a line sliding onto the grid
 
   /** A cleared layer, shifted by the scroll position. */
   const layer = useCallback((cv: HTMLCanvasElement) => {
@@ -284,15 +286,11 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
   const eraseAt = (x: number, y: number) => {
     const rad = 14 / (size.current.w || 1);
     const gone: { i: number; s: Stroke }[] = [];
+    const looks = pageLooks(strokes.current, readSize()); // rub out what is seen: a snapped line is not where it was drawn
     strokes.current = strokes.current.filter((s, i) => {
-      for (let k = 0; k < s.p.length; k += 3) {
-        const dx = s.p[k] - x, dy = s.p[k + 1] - y;
-        if (dx * dx + dy * dy <= rad * rad) {
-          gone.push({ i, s });
-          return false;
-        }
-      }
-      return true;
+      if (!looks[i].pts.some((q) => (q[0] / 1000 - x) ** 2 + (q[1] / 1000 - y) ** 2 <= rad * rad)) return true;
+      gone.push({ i, s });
+      return false;
     });
     if (gone.length) {
       undo.current.push({ erased: gone });
@@ -301,6 +299,36 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
       changed();
     }
   };
+
+  /** A long level line slides softly onto the grid; it is saved there at once. */
+  const snap = (s: Stroke) => {
+    const { w } = size.current;
+    const all = pageLooks(strokes.current, readSize());
+    const from = all[all.length - 1];
+    const y = snapToGrid(from, all.slice(0, -1), squarePx(w) / w);
+    if (y === null) return;
+    s.y = y;
+    const to = levelled(from.pts, y);
+    const draw = (k: number) => {
+      setLook(s, { ...from, pts: k === 1 ? to : from.pts.map((q, i) => [q[0], q[1] + (to[i][1] - q[1]) * k]) });
+      redraw();
+    };
+    const end = () => {
+      if (glide.current) cancelAnimationFrame(glide.current.frame);
+      glide.current = null;
+      draw(1);
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return end();
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.max(0, now - start) / GLIDE;
+      if (t >= 1) return end();
+      draw(1 - (1 - t) ** 3);
+      glide.current = { frame: requestAnimationFrame(step), end };
+    };
+    glide.current = { frame: requestAnimationFrame(step), end };
+  };
+  useEffect(() => () => void (glide.current && cancelAnimationFrame(glide.current.frame)), []);
 
   const capture = (e: React.PointerEvent) => {
     try {
@@ -328,6 +356,7 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
     }
     if (drawing.current) return;
     e.preventDefault();
+    glide.current?.end(); // the next stroke never waits for a line to arrive
     capture(e);
     const [x, y, pr] = pos(e);
     if (tool === 'eraser') {
@@ -382,10 +411,12 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
       wrap.current.scrollTop += added;
     }
     redraw();
+    snap(s);
     changed();
   };
 
   const doUndo = () => {
+    glide.current?.end();
     const a = undo.current.pop();
     if (!a) return;
     if ('add' in a) strokes.current = strokes.current.filter((s) => s !== a.add);
