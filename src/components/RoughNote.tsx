@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fetchScratch, saveScratch } from '../api';
 import { newer, thin, type ScratchData, type Stroke } from '../../netlify/functions/_scratch';
+import { DEFAULT_SIZE, keepLook, pageLooks, tidy, writingSize, type Ink } from '../ink';
 
 const COLORS = [
   { c: '#1e2a3a', name: 'Navy' },
@@ -32,30 +33,47 @@ const writeLocal = (id: string, d: ScratchData) => {
   }
 };
 
-/** Draws strokes onto a canvas whose CSS width is `cssW` (points are scaled to the page width). */
+// the kid's usual writing size on this device: a new page starts with the right line thickness
+const SIZE_KEY = 'ba.ink.size';
+const readSize = () => {
+  try {
+    const v = Number(localStorage.getItem(SIZE_KEY));
+    return v >= 10 && v <= 180 ? v : DEFAULT_SIZE;
+  } catch {
+    return DEFAULT_SIZE;
+  }
+};
+const writeSize = (v: number) => {
+  try {
+    localStorage.setItem(SIZE_KEY, String(Math.round(v)));
+  } catch {
+    /* only a convenience */
+  }
+};
+
+/** Draws strokes, tidied (see ink.ts), onto a canvas whose CSS width is `cssW`. */
 function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[], cssW: number) {
+  const looks = pageLooks(strokes, readSize());
+  strokes.forEach((s, i) => drawInk(ctx, looks[i], s.c, cssW));
+}
+function drawInk(ctx: CanvasRenderingContext2D, { pts: p, w, dot }: Ink, color: string, cssW: number) {
+  const k = cssW / 1000;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  for (const s of strokes) drawStroke(ctx, s, cssW, 0);
-}
-function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, cssW: number, from: number) {
-  const p = s.p;
-  ctx.strokeStyle = s.c;
-  ctx.fillStyle = s.c;
-  const width = (pr: number) => (s.w / 1000) * cssW * (0.55 + pr * 0.9);
-  if (p.length === 3 && from === 0) {
-    ctx.beginPath();
-    ctx.arc(p[0] * cssW, p[1] * cssW, width(p[2]) / 2, 0, Math.PI * 2);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (dot) {
+    ctx.arc(p[0][0] * k, p[0][1] * k, (w * k) / 2, 0, Math.PI * 2);
     ctx.fill();
     return;
   }
-  for (let i = Math.max(3, from); i < p.length; i += 3) {
-    ctx.beginPath();
-    ctx.lineWidth = width((p[i - 1] + p[i + 2]) / 2);
-    ctx.moveTo(p[i - 3] * cssW, p[i - 2] * cssW);
-    ctx.lineTo(p[i] * cssW, p[i + 1] * cssW);
-    ctx.stroke();
-  }
+  ctx.lineWidth = w * k;
+  ctx.moveTo(p[0][0] * k, p[0][1] * k);
+  for (let i = 1; i < p.length - 1; i++) ctx.quadraticCurveTo(p[i][0] * k, p[i][1] * k, ((p[i][0] + p[i + 1][0]) / 2) * k, ((p[i][1] + p[i + 1][1]) / 2) * k);
+  const end = p[p.length - 1];
+  ctx.lineTo(end[0] * k, end[1] * k);
+  ctx.stroke();
 }
 
 type Action = { add: Stroke } | { erased: { i: number; s: Stroke }[] };
@@ -69,6 +87,7 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
   const id = `${level}-c${chapter}-${n}`;
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const live = useRef<HTMLCanvasElement>(null); // on top: only the stroke being written, redrawn as it is smoothed
   const strokes = useRef<Stroke[]>([]);
   const updatedAt = useRef(0);
   const undo = useRef<Action[]>([]);
@@ -78,7 +97,7 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
   const [width, setWidth] = useState(WIDTHS[1].w); // thick by default (easier to read on the iPad)
   const [status, setStatus] = useState<'loading' | 'saved' | 'saving' | 'local'>('loading');
   const penSeen = useRef(false);
-  const drawing = useRef<{ id: number; s: Stroke | null } | null>(null);
+  const drawing = useRef<{ id: number; s: Stroke | null; size: number } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const dirty = useRef(false);
   const size = useRef({ w: 0, h: 0 }); // the visible part of the page
@@ -90,16 +109,26 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
   const touches = useRef(new Map<number, number>()); // finger id -> last y, for finger scrolling
   const scrolling = useRef(false);
 
-  const redraw = useCallback(() => {
-    const cv = canvas.current;
-    if (!cv) return;
+  /** A cleared layer, shifted by the scroll position. */
+  const layer = useCallback((cv: HTMLCanvasElement) => {
     const ctx = cv.getContext('2d')!;
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.current.w, size.current.h);
     ctx.translate(0, -(wrap.current?.scrollTop ?? 0));
-    paint(ctx, strokes.current, size.current.w);
+    return ctx;
   }, []);
+  const redrawLive = useCallback(() => {
+    if (!live.current) return;
+    const ctx = layer(live.current);
+    const d = drawing.current;
+    if (d?.s) drawInk(ctx, tidy(d.s, d.size, true), d.s.c, size.current.w);
+  }, [layer]);
+  const redraw = useCallback(() => {
+    if (!canvas.current) return;
+    paint(layer(canvas.current), strokes.current, size.current.w);
+    redrawLive();
+  }, [layer, redrawLive]);
 
   // always a blank screen of room below the lowest stroke (up to the page limit)
   const grow = useCallback(() => {
@@ -124,10 +153,12 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
       const w = el.clientWidth, h = el.clientHeight;
       const dpr = window.devicePixelRatio || 1;
       size.current = { w, h };
-      cv.width = Math.round(w * dpr);
-      cv.height = Math.round(h * dpr);
-      cv.style.width = `${w}px`;
-      cv.style.height = `${h}px`;
+      for (const c of [cv, live.current!]) {
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
+        c.style.width = `${w}px`;
+        c.style.height = `${h}px`;
+      }
       grow();
       redraw();
     };
@@ -279,15 +310,14 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
     capture(e);
     const [x, y, pr] = pos(e);
     if (tool === 'eraser') {
-      drawing.current = { id: e.pointerId, s: null };
+      drawing.current = { id: e.pointerId, s: null, size: 0 };
       eraseAt(x, y);
       return;
     }
     const s: Stroke = { c: color, w: width, p: [x, y, pr] };
-    drawing.current = { id: e.pointerId, s };
-    const ctx = canvas.current!.getContext('2d')!;
-    ctx.lineCap = 'round';
-    drawStroke(ctx, s, size.current.w, 0);
+    // the line thickness follows the size of the writing just before this stroke
+    drawing.current = { id: e.pointerId, s, size: writingSize(strokes.current.slice(-10)) ?? readSize() };
+    redrawLive();
   };
   const move = (e: React.PointerEvent) => {
     const t = touches.current;
@@ -307,12 +337,9 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
         eraseAt(x, y);
         continue;
       }
-      const from = d.s.p.length;
       d.s.p.push(x, y, pr);
-      const ctx = canvas.current!.getContext('2d')!;
-      ctx.lineCap = 'round';
-      drawStroke(ctx, d.s, size.current.w, from);
     }
+    if (d.s) redrawLive();
   };
   const up = (e: React.PointerEvent) => {
     if (touches.current.delete(e.pointerId) && touches.current.size === 0) scrolling.current = false;
@@ -321,7 +348,10 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
     drawing.current = null;
     if (!d.s) return;
     const s = { ...d.s, p: thin(d.s.p) };
+    keepLook(s, d.size); // the same size as while writing, so nothing jumps when the pencil lifts
     strokes.current = [...strokes.current, s];
+    const usual = writingSize(strokes.current.slice(-10));
+    if (usual) writeSize(usual);
     undo.current.push({ add: s });
     setCanUndo(true);
     redraw();
@@ -369,15 +399,18 @@ export function RoughNote({ level, chapter, n, hint, onBack }: { level: number; 
       </div>
       <div className="rough-area">
         <div className="rough-page" ref={wrap} onScroll={onScroll}>
-          <canvas
-            ref={canvas}
-            className={tool === 'eraser' ? 'erasing' : ''}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
-            aria-label="Rough note page. Draw here."
-          />
+          <div className="rough-sheet">
+            <canvas
+              ref={canvas}
+              className={tool === 'eraser' ? 'erasing' : ''}
+              onPointerDown={down}
+              onPointerMove={move}
+              onPointerUp={up}
+              onPointerCancel={up}
+              aria-label="Rough note page. Draw here."
+            />
+            <canvas ref={live} className="rough-live" aria-hidden="true" />
+          </div>
           <div className="rough-spacer" style={{ height: Math.max(0, pageH - size.current.h) }} />
         </div>
         <div className="rough-scroll">

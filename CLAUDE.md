@@ -55,6 +55,8 @@ What the kid sees:
   - The page scrolls and grows: there is always one blank screen below the lowest writing, up to 4.9 page-widths (about 7 iPad screens).
   - Scrolling: two fingers (before any pencil use, one finger draws); one finger once a pencil has been used (palm rejection); the ▲/▼ buttons; the mouse wheel.
   - The pen starts **thick** (the user asked for it); Thin is one tap away.
+  - **Quiet handwriting cleanup** (`src/ink.ts`, Dec 2026): strokes are *drawn* tidier than written, without the kid noticing: shake smoothed, thickness even (no pressure) and thinner for small writing so the loops of 6, 8, 9 stay open, nearly straight lines (fraction bars, −, +, =) pulled straight between their own ends when the pencil lifts, by at most 4 px. The tilt is kept; brackets, < > and corners are left alone. **The saved strokes stay as written**, so old notes look better too and the cleanup can be removed or changed without touching data. It never reads digits: recognising them and nudging their shape was tried on 320 real digits and dropped (1–2% misreads, more than half skipped, little gain).
+  - The stroke being written is on its own canvas on top (`.rough-live`), redrawn smoothed on every move. A stroke keeps the look it got when written (`keepLook`), so nothing jumps on lift, erase or undo. The usual writing size is remembered per device (`localStorage ba.ink.size`).
 - **Text selection:** off for the app and the iPad long-press menu, so a held finger or resting pencil can't select the page. **On inside the problem window** (question, hints, answer, solution can be selected and copied; the user asked for it), but still off on its buttons, boards, number pad and header, and always off in the Rough note. Inputs and textareas are selectable.
 - **Parent passcode:** every passcode window (`ConfirmDialog`) has the round ✕ close button and the on-screen keypad. "Complete whole chapter" / "Undo all" need it, and so does ticking or unticking a **Guide** or **Online practice** task: the kid shows their work and a grown-up enters the passcode (button "👀 Show a grown-up"; the server checks it too, `needsParent()` in `src/types.ts`). Book practice is ticked by the kid once its problems are solved.
 - **Reset (parent passcode):** "↺ Reset (grown-up)" in a problem window (once it is solved or answered wrong) resets that problem; "↺ Reset" beside a Book practice card's Problems heading resets all of that card's problems. `action: 'reset'` on `/api/problems` (server checks the passcode) **deletes** the `problem_state` docs: solved mark, stars, hearts, hints, daily hint count and the whole history of tries (the user asked for the history to be wiped; it can't be recovered). Rough notes and Learn are kept. The card's tick comes off (for a single problem only if a solved required one reopens), and the box's email can be sent again.
@@ -84,6 +86,7 @@ src/
     puzzles/ChoicePicker.tsx      themed dropdown (no native <select>)
     Tooltip.tsx, icons.tsx        cartoon tooltip; Medal / Star / Heart / Bulb SVGs
     NumberPad.tsx                 on-screen number pad (answers and the times table); typing logic in src/pad.ts
+  ink.ts                        Rough-note handwriting cleanup (smoothing, straight lines, thickness)
   sound.ts                      all sounds, the music playlist, music on/off
   styles.css                  all styles (cartoon theme: navy outlines, gold, cream)
 netlify/functions/
@@ -281,7 +284,7 @@ The user scans the practice pages, the solution pages, and the "Hints to Selecte
 ## 8. Testing
 
 - `npm test` (`node --test scripts/*.test.mjs`) covers:
-  - answer matching, order rules, hint rules, puzzle engine (against the book's worked examples), and rough-note strokes
+  - answer matching, order rules, hint rules, puzzle engine (against the book's worked examples), rough-note strokes and handwriting cleanup
   - `chapter-content.test.mjs`, which loads each chapter file and checks that every right answer is accepted, wrong choices and wrong boards are rejected, and every puzzle solution obeys its rules
 - **Local server:** `npx netlify dev --port 8888`, using the dev DB. `UNLOCK_ALL=1` in `.env.local` opens every card, problem and Learn page in any order; it is never set on Netlify. Turn it off to try the order rules.
 - **API end-to-end:** script every problem in book order. Post a wrong answer (expect `correct:false`), then the right one (expect `correct:true`). Run it with `npx esbuild --bundle --platform=node --external:mongodb`, because function files use extension-less imports. Only a few `explain` problems go to the AI.

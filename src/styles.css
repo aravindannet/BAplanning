@@ -495,7 +495,9 @@ textarea.explain { flex: 1; font: 500 20px/1.4 var(--sans); padding: 12px 14px; 
   background-color: #fffdf6;
   background-image: linear-gradient(#e7ecf3 1px, transparent 1px), linear-gradient(90deg, #e7ecf3 1px, transparent 1px);
   background-size: 28px 28px; background-attachment: local; }
-.rough-page canvas { position: sticky; top: 0; touch-action: none; cursor: crosshair; display: block; }
+.rough-sheet { position: sticky; top: 0; }
+.rough-page canvas { touch-action: none; cursor: crosshair; display: block; }
+.rough-page .rough-live { position: absolute; inset: 0; pointer-events: none; }
 .rough-spacer { pointer-events: none; }
 .rough-scroll { position: absolute; right: 14px; bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
 .rough-scroll button { width: 46px; height: 46px; border-radius: 50%; border: 3px solid var(--navy); background: var(--yellow); color: var(--navy); font: 700 18px var(--sans); box-shadow: 0 3px 0 var(--navy); }

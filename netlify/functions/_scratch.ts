@@ -14,16 +14,21 @@ export interface ScratchData {
 export const MAX_BYTES = 1_000_000;
 const COLORS = new Set(['#1e2a3a', '#d13b3b', '#2955a5']);
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
+// Positions keep 4 decimals: with 3, every point snapped to a grid 0.7 px wide on the iPad and curves came out jagged.
+const r4 = (x: number) => Math.round(x * 10000) / 10000;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+const roundPoints = (p: number[]) => p.map((v, i) => (i % 3 === 2 ? r2(v) : r4(v)));
 
 /** Drops points closer than `minDist` (page units) to the last kept point, so long strokes stay small. */
 export function thin(p: number[], minDist = 0.002): number[] {
-  if (p.length <= 6) return p.map(r3);
-  const out = [r3(p[0]), r3(p[1]), r3(p[2])];
-  for (let i = 3; i < p.length; i += 3) {
+  const q = roundPoints(p);
+  if (q.length <= 6) return q;
+  const out = q.slice(0, 3);
+  for (let i = 3; i < q.length; i += 3) {
     const last = out.length - 3;
     const dx = p[i] - out[last], dy = p[i + 1] - out[last + 1];
-    const end = i === p.length - 3;
-    if (end || dx * dx + dy * dy >= minDist * minDist) out.push(r3(p[i]), r3(p[i + 1]), r3(p[i + 2]));
+    const end = i === q.length - 3;
+    if (end || dx * dx + dy * dy >= minDist * minDist) out.push(q[i], q[i + 1], q[i + 2]);
   }
   return out;
 }
@@ -39,7 +44,7 @@ export function sanitize(data: unknown): ScratchData | null {
     const { c, w, p } = s as Stroke;
     if (!COLORS.has(c) || typeof w !== 'number' || !(w > 0 && w <= 20) || !Array.isArray(p) || p.length < 3 || p.length % 3) return null;
     if (!p.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= -0.05 && v <= 5)) return null;
-    strokes.push({ c, w: r3(w), p: p.map(r3) });
+    strokes.push({ c, w: r3(w), p: roundPoints(p) });
   }
   const out = { strokes, updatedAt: Math.round(d.updatedAt) };
   return JSON.stringify(out).length <= MAX_BYTES ? out : null;
